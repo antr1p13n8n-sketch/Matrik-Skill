@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   SkillDefinition,
   SkillCategory,
@@ -10,6 +10,7 @@ import { DOMAIN_COLOR_MAP } from '../utils/domainColors';
 import {
   Search,
   Plus,
+  Pencil,
   Trash2,
   ChevronDown,
   ChevronUp,
@@ -23,21 +24,362 @@ import {
   Sparkles,
   X,
   Lock,
+  Save,
 } from 'lucide-react';
 
 interface CompetencyCatalogPanelProps {
   skills: SkillDefinition[];
   engineers: Engineer[];
   isManagerAuthorized: boolean;
+  initialEditSkillId?: string | null;
+  initialOpenAddForm?: boolean;
   onAddSkill: (newSkill: SkillDefinition) => void;
+  onUpdateSkill: (updatedSkill: SkillDefinition) => void;
   onDeleteSkill: (skillId: string) => void;
 }
+
+interface SkillFormDraft {
+  nameId: string;
+  nameEn: string;
+  category: SkillCategory;
+  unitOrStandard: string;
+  description: string;
+  detailedExplanation: string;
+  targetJunior: number;
+  targetMid: number;
+  targetSenior: number;
+  targetLead: number;
+  certificationsText: string;
+  deliverablesText: string;
+  l1Text: string;
+  l2Text: string;
+  l3Text: string;
+  l4Text: string;
+  l5Text: string;
+}
+
+const createEmptyDraft = (): SkillFormDraft => ({
+  nameId: '',
+  nameEn: '',
+  category: 'cad_design',
+  unitOrStandard: '',
+  description: '',
+  detailedExplanation: '',
+  targetJunior: 2,
+  targetMid: 3,
+  targetSenior: 4,
+  targetLead: 5,
+  certificationsText: '',
+  deliverablesText: '',
+  l1Text: '',
+  l2Text: '',
+  l3Text: '',
+  l4Text: '',
+  l5Text: '',
+});
+
+const createDraftFromSkill = (skill: SkillDefinition): SkillFormDraft => {
+  const guide = getDetailedSkillGuide(skill);
+  return {
+    nameId: skill.nameId || skill.name || '',
+    nameEn: skill.name || skill.nameId || '',
+    category: skill.category,
+    unitOrStandard: skill.unitOrStandard || '',
+    description: skill.description || '',
+    detailedExplanation: guide.detailedExplanation || '',
+    targetJunior: skill.targetByRole?.junior ?? 2,
+    targetMid: skill.targetByRole?.mid ?? 3,
+    targetSenior: skill.targetByRole?.senior ?? 4,
+    targetLead: skill.targetByRole?.lead ?? 5,
+    certificationsText: (skill.certifications || []).join(', '),
+    deliverablesText: (guide.deliverables || []).join('\n'),
+    l1Text: guide.levelCriteria[1] || '',
+    l2Text: guide.levelCriteria[2] || '',
+    l3Text: guide.levelCriteria[3] || '',
+    l4Text: guide.levelCriteria[4] || '',
+    l5Text: guide.levelCriteria[5] || '',
+  };
+};
+
+interface SkillEditorFormProps {
+  mode: 'add' | 'edit';
+  draft: SkillFormDraft;
+  onChangeDraft: React.Dispatch<React.SetStateAction<SkillFormDraft>>;
+  showAdvancedLevels: boolean;
+  onToggleAdvancedLevels: () => void;
+  onSubmit: (e: React.FormEvent) => void;
+  onCancel: () => void;
+}
+
+const SkillEditorForm: React.FC<SkillEditorFormProps> = ({
+  mode,
+  draft,
+  onChangeDraft,
+  showAdvancedLevels,
+  onToggleAdvancedLevels,
+  onSubmit,
+  onCancel,
+}) => {
+  const isEdit = mode === 'edit';
+
+  return (
+    <form
+      onSubmit={onSubmit}
+      className={`p-5 rounded-2xl border-2 ${
+        isEdit
+          ? 'border-indigo-300 dark:border-indigo-700 bg-indigo-50/20 dark:bg-slate-900'
+          : 'border-cyan-300 dark:border-cyan-700 bg-white dark:bg-slate-900 shadow-md'
+      } space-y-4`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/70 dark:border-slate-800">
+        <div className="flex items-center gap-2">
+          {isEdit ? (
+            <Pencil className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+          ) : (
+            <Sparkles className="w-4 h-4 text-cyan-600" />
+          )}
+          <h5 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            {isEdit ? 'Edit Detail & Parameter Kompetensi' : 'Tambah Kompetensi Teknis Baru'}
+          </h5>
+        </div>
+        <span className="text-[11px] text-slate-500">
+          Otomatis tersinkron ke Matriks, Spider Chart, Analisis Gap &amp; IDP
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div>
+          <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            Nama Kompetensi (Bahasa Indonesia) <span className="text-rose-500">*</span>
+          </label>
+          <input
+            type="text"
+            value={draft.nameId}
+            onChange={(e) => onChangeDraft((prev) => ({ ...prev, nameId: e.target.value }))}
+            placeholder="Contoh: Desain Sistem Perpipaan & P&ID"
+            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-cyan-500"
+            required
+          />
+        </div>
+
+        <div>
+          <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            Nama Kompetensi (Global / Inggris)
+          </label>
+          <input
+            type="text"
+            value={draft.nameEn}
+            onChange={(e) => onChangeDraft((prev) => ({ ...prev, nameEn: e.target.value }))}
+            placeholder="Contoh: Piping Layout & P&ID Engineering"
+            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-cyan-500"
+          />
+        </div>
+
+        <div>
+          <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            Domain / Grup Kompetensi <span className="text-rose-500">*</span>
+          </label>
+          <select
+            value={draft.category}
+            onChange={(e) =>
+              onChangeDraft((prev) => ({ ...prev, category: e.target.value as SkillCategory }))
+            }
+            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-cyan-500"
+          >
+            {SKILL_CATEGORIES.map((cat) => (
+              <option key={cat.id} value={cat.id}>
+                {cat.nameId} ({cat.shortName})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            Standar Kode / Perangkat Lunak Acuan
+          </label>
+          <input
+            type="text"
+            value={draft.unitOrStandard}
+            onChange={(e) => onChangeDraft((prev) => ({ ...prev, unitOrStandard: e.target.value }))}
+            placeholder="Contoh: ASME B31.3 / AutoCAD Plant 3D"
+            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-cyan-500"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+          Ringkasan Singkat (Ditampilkan di Tabel &amp; Pencarian)
+        </label>
+        <input
+          type="text"
+          value={draft.description}
+          onChange={(e) => onChangeDraft((prev) => ({ ...prev, description: e.target.value }))}
+          placeholder="Ringkasan 1 kalimat mengenai fokus kemampuan teknis ini..."
+          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-cyan-500"
+        />
+      </div>
+
+      <div>
+        <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+          Penjelasan Teknis Detail &amp; Lengkap (Khusus Manager)
+        </label>
+        <textarea
+          rows={3}
+          value={draft.detailedExplanation}
+          onChange={(e) =>
+            onChangeDraft((prev) => ({ ...prev, detailedExplanation: e.target.value }))
+          }
+          placeholder="Jelaskan prinsip teori, metodologi kerja, standar teknis, risiko kesalahan desain, serta konteks penerapannya di proyek..."
+          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-cyan-500"
+        />
+      </div>
+
+      {/* Target by Role */}
+      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 space-y-2">
+        <div className="font-semibold text-slate-800 dark:text-slate-200">
+          Target Level Minimum per Peran Jabatan (L1–L5):
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {[
+            { label: 'Junior Mechanical', key: 'targetJunior' as const, val: draft.targetJunior },
+            { label: 'Mid Mechanical', key: 'targetMid' as const, val: draft.targetMid },
+            { label: 'Senior Mechanical', key: 'targetSenior' as const, val: draft.targetSenior },
+            { label: 'Lead Specialist', key: 'targetLead' as const, val: draft.targetLead },
+          ].map((role) => (
+            <div key={role.key}>
+              <label className="block text-[11px] text-slate-500 mb-1">{role.label}</label>
+              <select
+                value={role.val}
+                onChange={(e) =>
+                  onChangeDraft((prev) => ({
+                    ...prev,
+                    [role.key]: Number(e.target.value),
+                  }))
+                }
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold text-cyan-700 dark:text-cyan-400"
+              >
+                {[1, 2, 3, 4, 5].map((lvl) => (
+                  <option key={lvl} value={lvl}>
+                    Target L{lvl}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div>
+          <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            Sertifikasi / Kredensial Terkait (pisahkan dengan koma)
+          </label>
+          <input
+            type="text"
+            value={draft.certificationsText}
+            onChange={(e) =>
+              onChangeDraft((prev) => ({ ...prev, certificationsText: e.target.value }))
+            }
+            placeholder="Contoh: ASME B31.3 Certified, Plant 3D Specialist"
+            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+          />
+        </div>
+
+        <div>
+          <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            Bukti Kerja / Deliverables Audit (1 per baris)
+          </label>
+          <textarea
+            rows={2}
+            value={draft.deliverablesText}
+            onChange={(e) =>
+              onChangeDraft((prev) => ({ ...prev, deliverablesText: e.target.value }))
+            }
+            placeholder="Dokumen Isometrik Pipa&#10;Laporan Uji Hidrostatik"
+            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+          />
+        </div>
+      </div>
+
+      {/* Optional L1-L5 criteria customization */}
+      <div>
+        <button
+          type="button"
+          onClick={onToggleAdvancedLevels}
+          className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer"
+        >
+          {showAdvancedLevels ? (
+            <ChevronUp className="w-3.5 h-3.5" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5" />
+          )}
+          <span>
+            {showAdvancedLevels
+              ? 'Sembunyikan Kustomisasi Kriteria Level L1–L5'
+              : 'Kustomisasi Kriteria Indikator Level L1–L5 (Opsional)'}
+          </span>
+        </button>
+
+        {showAdvancedLevels && (
+          <div className="mt-3 grid grid-cols-1 gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800">
+            {[
+              { lvl: 'L1 (Dasar)', key: 'l1Text' as const, val: draft.l1Text },
+              { lvl: 'L2 (Berkembang)', key: 'l2Text' as const, val: draft.l2Text },
+              { lvl: 'L3 (Mandiri)', key: 'l3Text' as const, val: draft.l3Text },
+              { lvl: 'L4 (Mahir)', key: 'l4Text' as const, val: draft.l4Text },
+              { lvl: 'L5 (Pakar)', key: 'l5Text' as const, val: draft.l5Text },
+            ].map((item) => (
+              <div key={item.key} className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <span className="w-32 shrink-0 font-mono font-bold text-slate-700 dark:text-slate-300">
+                  {item.lvl}
+                </span>
+                <input
+                  type="text"
+                  value={item.val}
+                  onChange={(e) =>
+                    onChangeDraft((prev) => ({ ...prev, [item.key]: e.target.value }))
+                  }
+                  placeholder={`Indikator pencapaian spesifik untuk ${item.lvl}...`}
+                  className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200/70 dark:border-slate-800">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+        >
+          Batal
+        </button>
+        <button
+          type="submit"
+          className={`px-4 py-1.5 rounded-lg text-white font-semibold flex items-center gap-1.5 cursor-pointer ${
+            isEdit ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-cyan-600 hover:bg-cyan-700'
+          }`}
+        >
+          {isEdit ? <Save className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+          <span>{isEdit ? 'Simpan Perubahan Kompetensi' : 'Simpan Kompetensi ke Matriks'}</span>
+        </button>
+      </div>
+    </form>
+  );
+};
 
 export const CompetencyCatalogPanel: React.FC<CompetencyCatalogPanelProps> = ({
   skills,
   engineers,
   isManagerAuthorized,
+  initialEditSkillId = null,
+  initialOpenAddForm = false,
   onAddSkill,
+  onUpdateSkill,
   onDeleteSkill,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -47,25 +389,36 @@ export const CompetencyCatalogPanel: React.FC<CompetencyCatalogPanelProps> = ({
   const [statusNotice, setStatusNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Add Competency Form State
-  const [isAddFormOpen, setIsAddFormOpen] = useState(false);
-  const [showAdvancedLevels, setShowAdvancedLevels] = useState(false);
-  const [nameId, setNameId] = useState('');
-  const [nameEn, setNameEn] = useState('');
-  const [category, setCategory] = useState<SkillCategory>('cad_design');
-  const [unitOrStandard, setUnitOrStandard] = useState('');
-  const [description, setDescription] = useState('');
-  const [detailedExplanation, setDetailedExplanation] = useState('');
-  const [targetJunior, setTargetJunior] = useState(2);
-  const [targetMid, setTargetMid] = useState(3);
-  const [targetSenior, setTargetSenior] = useState(4);
-  const [targetLead, setTargetLead] = useState(5);
-  const [certificationsText, setCertificationsText] = useState('');
-  const [deliverablesText, setDeliverablesText] = useState('');
-  const [l1Text, setL1Text] = useState('');
-  const [l2Text, setL2Text] = useState('');
-  const [l3Text, setL3Text] = useState('');
-  const [l4Text, setL4Text] = useState('');
-  const [l5Text, setL5Text] = useState('');
+  const [isAddFormOpen, setIsAddFormOpen] = useState(initialOpenAddForm);
+  const [showAddAdvancedLevels, setShowAddAdvancedLevels] = useState(false);
+  const [addDraft, setAddDraft] = useState<SkillFormDraft>(createEmptyDraft);
+
+  // Edit Competency Form State
+  const [editingSkillId, setEditingSkillId] = useState<string | null>(null);
+  const [showEditAdvancedLevels, setShowEditAdvancedLevels] = useState(true);
+  const [editDraft, setEditDraft] = useState<SkillFormDraft>(createEmptyDraft);
+
+  useEffect(() => {
+    if (initialOpenAddForm) {
+      setIsAddFormOpen(true);
+      setEditingSkillId(null);
+    }
+  }, [initialOpenAddForm]);
+
+  useEffect(() => {
+    if (initialEditSkillId) {
+      const target = skills.find((s) => s.id === initialEditSkillId);
+      if (target) {
+        setEditingSkillId(target.id);
+        setEditDraft(createDraftFromSkill(target));
+        setShowEditAdvancedLevels(true);
+        setIsAddFormOpen(false);
+        setSelectedCategory('all');
+        setSearchQuery('');
+        setCollapsedIds((prev) => ({ ...prev, [target.id]: false }));
+      }
+    }
+  }, [initialEditSkillId, skills]);
 
   if (!isManagerAuthorized) {
     return (
@@ -75,7 +428,7 @@ export const CompetencyCatalogPanel: React.FC<CompetencyCatalogPanelProps> = ({
           Akses Dibatasi — Khusus Manager
         </h4>
         <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-          Penjelasan detail kompetensi teknis serta pengelolaan tambah/hapus kompetensi hanya dapat dilihat oleh Manager yang telah terotentikasi.
+          Penjelasan detail kompetensi teknis serta pengelolaan tambah/edit/hapus kompetensi hanya dapat dilihat oleh Manager yang telah terotentikasi.
         </p>
       </div>
     );
@@ -120,37 +473,65 @@ export const CompetencyCatalogPanel: React.FC<CompetencyCatalogPanelProps> = ({
     }));
   };
 
-  const resetAddForm = () => {
-    setNameId('');
-    setNameEn('');
-    setCategory('cad_design');
-    setUnitOrStandard('');
-    setDescription('');
-    setDetailedExplanation('');
-    setTargetJunior(2);
-    setTargetMid(3);
-    setTargetSenior(4);
-    setTargetLead(5);
-    setCertificationsText('');
-    setDeliverablesText('');
-    setL1Text('');
-    setL2Text('');
-    setL3Text('');
-    setL4Text('');
-    setL5Text('');
-    setShowAdvancedLevels(false);
+  const buildSkillFromDraft = (
+    draft: SkillFormDraft,
+    id: string,
+    isCustom: boolean
+  ): SkillDefinition | null => {
+    const cleanNameId = draft.nameId.trim();
+    const cleanNameEn = draft.nameEn.trim() || cleanNameId;
+
+    if (!cleanNameId) {
+      setStatusNotice({ type: 'error', text: 'Nama kompetensi wajib diisi sebelum menyimpan.' });
+      return null;
+    }
+
+    const certs = draft.certificationsText
+      .split(/[,;\n]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const deliverables = draft.deliverablesText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const levelCriteria: Partial<Record<1 | 2 | 3 | 4 | 5, string>> = {};
+    if (draft.l1Text.trim()) levelCriteria[1] = draft.l1Text.trim();
+    if (draft.l2Text.trim()) levelCriteria[2] = draft.l2Text.trim();
+    if (draft.l3Text.trim()) levelCriteria[3] = draft.l3Text.trim();
+    if (draft.l4Text.trim()) levelCriteria[4] = draft.l4Text.trim();
+    if (draft.l5Text.trim()) levelCriteria[5] = draft.l5Text.trim();
+
+    const cleanSummary =
+      draft.description.trim() ||
+      draft.detailedExplanation.trim().slice(0, 220) ||
+      `Kompetensi teknis ${cleanNameId} pada standar ${draft.unitOrStandard.trim() || 'rekayasa mekanikal'}.`;
+
+    return {
+      id,
+      name: cleanNameEn,
+      nameId: cleanNameId,
+      category: draft.category,
+      description: cleanSummary,
+      detailedExplanation: draft.detailedExplanation.trim() || undefined,
+      levelCriteria: Object.keys(levelCriteria).length > 0 ? levelCriteria : undefined,
+      deliverables: deliverables.length > 0 ? deliverables : undefined,
+      isCustom,
+      unitOrStandard: draft.unitOrStandard.trim() || 'Standar Internal Divisi',
+      targetByRole: {
+        junior: draft.targetJunior,
+        mid: draft.targetMid,
+        senior: draft.targetSenior,
+        lead: draft.targetLead,
+      },
+      certifications: certs.length > 0 ? certs : ['Sertifikasi Internal Engineering'],
+    };
   };
 
   const handleCreateSkill = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanNameId = nameId.trim();
-    const cleanNameEn = nameEn.trim() || cleanNameId;
-
-    if (!cleanNameId) {
-      setStatusNotice({ type: 'error', text: 'Nama kompetensi wajib diisi sebelum menyimpan.' });
-      return;
-    }
-
+    const cleanNameEn = addDraft.nameEn.trim() || addDraft.nameId.trim();
     const slug = cleanNameEn
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '_')
@@ -158,54 +539,43 @@ export const CompetencyCatalogPanel: React.FC<CompetencyCatalogPanelProps> = ({
       .slice(0, 36);
     const id = `custom_${slug || 'skill'}_${Date.now().toString(36)}`;
 
-    const certs = certificationsText
-      .split(/[,;\n]/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    const deliverables = deliverablesText
-      .split('\n')
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    const levelCriteria: Partial<Record<1 | 2 | 3 | 4 | 5, string>> = {};
-    if (l1Text.trim()) levelCriteria[1] = l1Text.trim();
-    if (l2Text.trim()) levelCriteria[2] = l2Text.trim();
-    if (l3Text.trim()) levelCriteria[3] = l3Text.trim();
-    if (l4Text.trim()) levelCriteria[4] = l4Text.trim();
-    if (l5Text.trim()) levelCriteria[5] = l5Text.trim();
-
-    const cleanSummary =
-      description.trim() ||
-      detailedExplanation.trim().slice(0, 220) ||
-      `Kompetensi teknis ${cleanNameId} pada standar ${unitOrStandard.trim() || 'rekayasa mekanikal'}.`;
-
-    const newSkill: SkillDefinition = {
-      id,
-      name: cleanNameEn,
-      nameId: cleanNameId,
-      category,
-      description: cleanSummary,
-      detailedExplanation: detailedExplanation.trim() || undefined,
-      levelCriteria: Object.keys(levelCriteria).length > 0 ? levelCriteria : undefined,
-      deliverables: deliverables.length > 0 ? deliverables : undefined,
-      isCustom: true,
-      unitOrStandard: unitOrStandard.trim() || 'Standar Internal Divisi',
-      targetByRole: {
-        junior: targetJunior,
-        mid: targetMid,
-        senior: targetSenior,
-        lead: targetLead,
-      },
-      certifications: certs.length > 0 ? certs : ['Sertifikasi Internal Engineering'],
-    };
+    const newSkill = buildSkillFromDraft(addDraft, id, true);
+    if (!newSkill) return;
 
     onAddSkill(newSkill);
-    resetAddForm();
+    setAddDraft(createEmptyDraft());
+    setShowAddAdvancedLevels(false);
     setIsAddFormOpen(false);
     setStatusNotice({
       type: 'success',
-      text: `Kompetensi "${cleanNameId}" berhasil ditambahkan ke matriks dan katalog.`,
+      text: `Kompetensi "${newSkill.nameId}" berhasil ditambahkan ke matriks dan katalog.`,
+    });
+  };
+
+  const handleStartEditSkill = (skill: SkillDefinition) => {
+    if (editingSkillId === skill.id) {
+      setEditingSkillId(null);
+      return;
+    }
+    setEditingSkillId(skill.id);
+    setEditDraft(createDraftFromSkill(skill));
+    setShowEditAdvancedLevels(true);
+    setIsAddFormOpen(false);
+    setConfirmDeleteId(null);
+    setStatusNotice(null);
+    setCollapsedIds((prev) => ({ ...prev, [skill.id]: false }));
+  };
+
+  const handleSaveEditSkill = (e: React.FormEvent, originalSkill: SkillDefinition) => {
+    e.preventDefault();
+    const updated = buildSkillFromDraft(editDraft, originalSkill.id, Boolean(originalSkill.isCustom));
+    if (!updated) return;
+
+    onUpdateSkill(updated);
+    setEditingSkillId(null);
+    setStatusNotice({
+      type: 'success',
+      text: `Perubahan kompetensi "${updated.nameId}" berhasil disimpan ke matriks dan katalog.`,
     });
   };
 
@@ -219,6 +589,9 @@ export const CompetencyCatalogPanel: React.FC<CompetencyCatalogPanelProps> = ({
       return;
     }
     onDeleteSkill(skill.id);
+    if (editingSkillId === skill.id) {
+      setEditingSkillId(null);
+    }
     setConfirmDeleteId(null);
     setStatusNotice({
       type: 'success',
@@ -241,7 +614,7 @@ export const CompetencyCatalogPanel: React.FC<CompetencyCatalogPanelProps> = ({
             </span>
           </div>
           <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-            Memuat penjelasan teknis menyeluruh, acuan standar kode industri, indikator kapabilitas Level L1–L5, artefak verifikasi audit, target per peran, serta kontrol tambah &amp; hapus kompetensi matriks.
+            Memuat penjelasan teknis menyeluruh, acuan standar kode industri, indikator kapabilitas Level L1–L5, artefak verifikasi audit, target per peran, serta kontrol tambah, edit, &amp; hapus kompetensi matriks.
           </p>
         </div>
 
@@ -249,6 +622,7 @@ export const CompetencyCatalogPanel: React.FC<CompetencyCatalogPanelProps> = ({
           type="button"
           onClick={() => {
             setIsAddFormOpen((prev) => !prev);
+            setEditingSkillId(null);
             setStatusNotice(null);
           }}
           className="px-3.5 py-2 rounded-xl bg-linear-to-r from-cyan-600 to-indigo-600 hover:brightness-110 text-white font-semibold text-xs flex items-center gap-1.5 shadow-sm shrink-0 self-start md:self-auto cursor-pointer"
@@ -287,226 +661,19 @@ export const CompetencyCatalogPanel: React.FC<CompetencyCatalogPanelProps> = ({
 
       {/* Add New Competency Form */}
       {isAddFormOpen && (
-        <form
+        <SkillEditorForm
+          mode="add"
+          draft={addDraft}
+          onChangeDraft={setAddDraft}
+          showAdvancedLevels={showAddAdvancedLevels}
+          onToggleAdvancedLevels={() => setShowAddAdvancedLevels((prev) => !prev)}
           onSubmit={handleCreateSkill}
-          className="p-5 rounded-2xl border-2 border-cyan-300 dark:border-cyan-700 bg-white dark:bg-slate-900 shadow-md space-y-4"
-        >
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-cyan-600" />
-              <h5 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                Tambah Kompetensi Teknis Baru
-              </h5>
-            </div>
-            <span className="text-[11px] text-slate-500">
-              Otomatis tampil di Matriks, Spider Chart, Analisis Gap &amp; IDP
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div>
-              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Nama Kompetensi (Bahasa Indonesia) <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={nameId}
-                onChange={(e) => setNameId(e.target.value)}
-                placeholder="Contoh: Desain Sistem Perpipaan & P&ID"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-cyan-500"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Nama Kompetensi (Global / Inggris)
-              </label>
-              <input
-                type="text"
-                value={nameEn}
-                onChange={(e) => setNameEn(e.target.value)}
-                placeholder="Contoh: Piping Layout & P&ID Engineering"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-cyan-500"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Domain / Grup Kompetensi <span className="text-rose-500">*</span>
-              </label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as SkillCategory)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-cyan-500"
-              >
-                {SKILL_CATEGORIES.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.nameId} ({cat.shortName})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Standar Kode / Perangkat Lunak Acuan
-              </label>
-              <input
-                type="text"
-                value={unitOrStandard}
-                onChange={(e) => setUnitOrStandard(e.target.value)}
-                placeholder="Contoh: ASME B31.3 / AutoCAD Plant 3D"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-cyan-500"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Ringkasan Singkat (Ditampilkan di Tabel &amp; Pencarian)
-            </label>
-            <input
-              type="text"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Ringkasan 1 kalimat mengenai fokus kemampuan teknis ini..."
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-cyan-500"
-            />
-          </div>
-
-          <div>
-            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Penjelasan Teknis Detail &amp; Lengkap (Khusus Manager)
-            </label>
-            <textarea
-              rows={3}
-              value={detailedExplanation}
-              onChange={(e) => setDetailedExplanation(e.target.value)}
-              placeholder="Jelaskan prinsip teori, metodologi kerja, standar teknis, risiko kesalahan desain, serta konteks penerapannya di proyek..."
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-cyan-500"
-            />
-          </div>
-
-          {/* Target by Role */}
-          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 space-y-2">
-            <div className="font-semibold text-slate-800 dark:text-slate-200">
-              Target Level Minimum per Peran Jabatan (L1–L5):
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {[
-                { label: 'Junior Mechanical', val: targetJunior, set: setTargetJunior },
-                { label: 'Mid Mechanical', val: targetMid, set: setTargetMid },
-                { label: 'Senior Mechanical', val: targetSenior, set: setTargetSenior },
-                { label: 'Lead Specialist', val: targetLead, set: setTargetLead },
-              ].map((role) => (
-                <div key={role.label}>
-                  <label className="block text-[11px] text-slate-500 mb-1">{role.label}</label>
-                  <select
-                    value={role.val}
-                    onChange={(e) => role.set(Number(e.target.value))}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold text-cyan-700 dark:text-cyan-400"
-                  >
-                    {[1, 2, 3, 4, 5].map((lvl) => (
-                      <option key={lvl} value={lvl}>
-                        Target L{lvl}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div>
-              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Sertifikasi / Kredensial Terkait (pisahkan dengan koma)
-              </label>
-              <input
-                type="text"
-                value={certificationsText}
-                onChange={(e) => setCertificationsText(e.target.value)}
-                placeholder="Contoh: ASME B31.3 Certified, Plant 3D Specialist"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Bukti Kerja / Deliverables Audit (1 per baris, opsional)
-              </label>
-              <textarea
-                rows={2}
-                value={deliverablesText}
-                onChange={(e) => setDeliverablesText(e.target.value)}
-                placeholder="Dokumen Isometrik Pipa&#10;Laporan Uji Hidrostatik"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100"
-              />
-            </div>
-          </div>
-
-          {/* Optional L1-L5 criteria customization */}
-          <div>
-            <button
-              type="button"
-              onClick={() => setShowAdvancedLevels((prev) => !prev)}
-              className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer"
-            >
-              {showAdvancedLevels ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-              <span>
-                {showAdvancedLevels
-                  ? 'Sembunyikan Kustomisasi Kriteria Level L1–L5'
-                  : 'Kustomisasi Kriteria Indikator Level L1–L5 (Opsional)'}
-              </span>
-            </button>
-
-            {showAdvancedLevels && (
-              <div className="mt-3 grid grid-cols-1 gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800">
-                {[
-                  { lvl: 'L1 (Dasar)', val: l1Text, set: setL1Text },
-                  { lvl: 'L2 (Berkembang)', val: l2Text, set: setL2Text },
-                  { lvl: 'L3 (Mandiri)', val: l3Text, set: setL3Text },
-                  { lvl: 'L4 (Mahir)', val: l4Text, set: setL4Text },
-                  { lvl: 'L5 (Pakar)', val: l5Text, set: setL5Text },
-                ].map((item) => (
-                  <div key={item.lvl} className="flex flex-col sm:flex-row sm:items-center gap-2">
-                    <span className="w-32 shrink-0 font-mono font-bold text-slate-700 dark:text-slate-300">
-                      {item.lvl}
-                    </span>
-                    <input
-                      type="text"
-                      value={item.val}
-                      onChange={(e) => item.set(e.target.value)}
-                      placeholder={`Indikator pencapaian spesifik untuk ${item.lvl}...`}
-                      className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={() => {
-                resetAddForm();
-                setIsAddFormOpen(false);
-              }}
-              className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Simpan Kompetensi ke Matriks</span>
-            </button>
-          </div>
-        </form>
+          onCancel={() => {
+            setAddDraft(createEmptyDraft());
+            setShowAddAdvancedLevels(false);
+            setIsAddFormOpen(false);
+          }}
+        />
       )}
 
       {/* Search & Filter Toolbar */}
@@ -579,11 +746,16 @@ export const CompetencyCatalogPanel: React.FC<CompetencyCatalogPanelProps> = ({
             const isCollapsed = Boolean(collapsedIds[skill.id]);
             const assessedCount = engineers.filter((e) => (e.skills[skill.id] ?? 0) > 0).length;
             const isConfirmingDelete = confirmDeleteId === skill.id;
+            const isEditingThis = editingSkillId === skill.id;
 
             return (
               <div
                 key={skill.id}
-                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-2xs"
+                className={`rounded-xl border ${
+                  isEditingThis
+                    ? 'border-indigo-400 dark:border-indigo-600 ring-2 ring-indigo-500/20'
+                    : 'border-slate-200 dark:border-slate-800'
+                } bg-white dark:bg-slate-900 overflow-hidden shadow-2xs`}
               >
                 {/* Card Header */}
                 <div className={`px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${domainTheme.headerTint} border-b border-slate-100 dark:border-slate-800`}>
@@ -628,7 +800,24 @@ export const CompetencyCatalogPanel: React.FC<CompetencyCatalogPanelProps> = ({
                   <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                     <button
                       type="button"
-                      onClick={() => setConfirmDeleteId(isConfirmingDelete ? null : skill.id)}
+                      onClick={() => handleStartEditSkill(skill)}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
+                        isEditingThis
+                          ? 'border-indigo-500 bg-indigo-600 text-white'
+                          : 'border-indigo-200 dark:border-indigo-800/70 bg-white/90 dark:bg-slate-800 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40'
+                      }`}
+                      title="Edit detail, target, dan indikator kompetensi ini"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>{isEditingThis ? 'Tutup Edit' : 'Edit'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmDeleteId(isConfirmingDelete ? null : skill.id);
+                        if (isEditingThis) setEditingSkillId(null);
+                      }}
                       className="px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-800/70 bg-white/90 dark:bg-slate-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors"
                       title="Hapus kompetensi ini dari matriks"
                     >
@@ -676,8 +865,23 @@ export const CompetencyCatalogPanel: React.FC<CompetencyCatalogPanelProps> = ({
                   </div>
                 )}
 
+                {/* Inline Edit Form */}
+                {isEditingThis && (
+                  <div className="p-4 border-b border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/30 dark:bg-slate-900">
+                    <SkillEditorForm
+                      mode="edit"
+                      draft={editDraft}
+                      onChangeDraft={setEditDraft}
+                      showAdvancedLevels={showEditAdvancedLevels}
+                      onToggleAdvancedLevels={() => setShowEditAdvancedLevels((prev) => !prev)}
+                      onSubmit={(e) => handleSaveEditSkill(e, skill)}
+                      onCancel={() => setEditingSkillId(null)}
+                    />
+                  </div>
+                )}
+
                 {/* Expanded Comprehensive Details */}
-                {!isCollapsed && (
+                {!isCollapsed && !isEditingThis && (
                   <div className="p-4 space-y-4 text-xs">
                     {/* 1. Full Technical Explanation */}
                     <div className="p-3.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800 space-y-1.5">

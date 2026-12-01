@@ -222,7 +222,7 @@ export const AccessControlBar: React.FC<AccessControlBarProps> = ({
               <button
                 onClick={onOpenCompetencyCatalog}
                 className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-linear-to-r from-cyan-50 to-indigo-50 dark:from-cyan-950/60 dark:to-indigo-950/50 border border-cyan-300/90 dark:border-cyan-700 text-cyan-800 dark:text-cyan-200 hover:brightness-95 transition-all shadow-2xs text-xs font-semibold cursor-pointer"
-                title="Buka Penjelasan Detail Seluruh Kompetensi & Tambah/Hapus Kompetensi (Khusus Manager)"
+                title="Buka Penjelasan Detail Seluruh Kompetensi serta Tambah, Edit, & Hapus Kompetensi (Khusus Manager)"
               >
                 <ListChecks className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
                 <span>Penjelasan &amp; Kelola Kompetensi</span>

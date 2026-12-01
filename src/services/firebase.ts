@@ -310,12 +310,16 @@ export async function saveSkillToFirestore(skill: SkillDefinition): Promise<void
   const path = `skills/${skill.id}`;
   try {
     const docRef = doc(db, 'skills', skill.id);
+    const cleanName = String(skill.name || skill.nameId || 'Competency').trim().slice(0, 160) || 'Competency';
+    const cleanNameId = String(skill.nameId || skill.name || 'Kompetensi').trim().slice(0, 180) || 'Kompetensi';
+    const cleanDesc = String(skill.description || cleanNameId).trim().slice(0, 1000) || cleanNameId;
+
     const payload: Record<string, unknown> = {
       id: String(skill.id).slice(0, 128),
-      name: String(skill.name || 'Competency').slice(0, 160),
-      nameId: String(skill.nameId || skill.name || 'Kompetensi').slice(0, 180),
+      name: cleanName,
+      nameId: cleanNameId,
       category: skill.category,
-      description: String(skill.description || skill.nameId || skill.name).slice(0, 1000),
+      description: cleanDesc,
       unitOrStandard: String(skill.unitOrStandard || '').slice(0, 150),
       targetByRole: {
         junior: Math.min(5, Math.max(1, Number(skill.targetByRole?.junior) || 2)),
@@ -327,20 +331,32 @@ export async function saveSkillToFirestore(skill: SkillDefinition): Promise<void
       updatedAt: new Date().toISOString(),
     };
 
-    if (skill.detailedExplanation) {
-      payload.detailedExplanation = String(skill.detailedExplanation).slice(0, 5000);
+    if (skill.detailedExplanation && skill.detailedExplanation.trim()) {
+      payload.detailedExplanation = String(skill.detailedExplanation).trim().slice(0, 5000);
     }
     if (skill.levelCriteria && Object.keys(skill.levelCriteria).length > 0) {
-      payload.levelCriteria = skill.levelCriteria;
+      const cleanCriteria: Record<string, string> = {};
+      ([1, 2, 3, 4, 5] as const).forEach((lvl) => {
+        const val = skill.levelCriteria?.[lvl];
+        if (typeof val === 'string' && val.trim()) {
+          cleanCriteria[String(lvl)] = val.trim().slice(0, 1000);
+        }
+      });
+      if (Object.keys(cleanCriteria).length > 0) {
+        payload.levelCriteria = cleanCriteria;
+      }
     }
     if (skill.deliverables && skill.deliverables.length > 0) {
-      payload.deliverables = skill.deliverables.slice(0, 20).map((d) => String(d).slice(0, 300)).filter(Boolean);
+      const cleanDeliverables = skill.deliverables.slice(0, 20).map((d) => String(d).trim().slice(0, 300)).filter(Boolean);
+      if (cleanDeliverables.length > 0) {
+        payload.deliverables = cleanDeliverables;
+      }
     }
     if (typeof skill.isCustom === 'boolean') {
       payload.isCustom = skill.isCustom;
     }
 
-    await setDoc(docRef, payload, { merge: true });
+    await setDoc(docRef, payload);
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }

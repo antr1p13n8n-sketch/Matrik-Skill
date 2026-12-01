@@ -230,6 +230,8 @@ export default function App() {
   // Assessment Standard & Competency Catalog Modal State (Manager Only)
   const [isAssessmentStandardOpen, setIsAssessmentStandardOpen] = useState(false);
   const [assessmentModalTab, setAssessmentModalTab] = useState<AssessmentModalTab>('catalog');
+  const [catalogInitialEditSkillId, setCatalogInitialEditSkillId] = useState<string | null>(null);
+  const [catalogInitialOpenAddForm, setCatalogInitialOpenAddForm] = useState<boolean>(false);
 
   // Logo & Brand Customization State
   const [customLogoUrl, setCustomLogoUrl] = useState<string>(() => {
@@ -404,15 +406,25 @@ export default function App() {
     setCurrentUser(viewerUser);
   };
 
-  const handleOpenAssessmentStandard = (tab: AssessmentModalTab = 'pillars') => {
+  const handleOpenAssessmentStandard = (
+    tab: AssessmentModalTab = 'pillars',
+    options?: { editSkillId?: string | null; openAddForm?: boolean }
+  ) => {
+    const editSkillId = options?.editSkillId ?? null;
+    const openAddForm = options?.openAddForm ?? false;
+
     if (currentUser.roleType === 'manager' && isManagerUnlocked) {
       setAssessmentModalTab(tab);
+      setCatalogInitialEditSkillId(editSkillId);
+      setCatalogInitialOpenAddForm(openAddForm);
       setIsAssessmentStandardOpen(true);
     } else {
       setAuthTargetRole('manager');
       setPendingUserSwitch(null);
       setPendingAction(() => () => {
         setAssessmentModalTab(tab);
+        setCatalogInitialEditSkillId(editSkillId);
+        setCatalogInitialOpenAddForm(openAddForm);
         setIsAssessmentStandardOpen(true);
       });
       setAuthActionDesc('Standar penilaian dan penjelasan detail kompetensi bersifat rahasia manajerial. Masukkan kata sandi manager.');
@@ -421,10 +433,14 @@ export default function App() {
   };
 
   const handleOpenCompetencyCatalog = () => {
-    handleOpenAssessmentStandard('catalog');
+    handleOpenAssessmentStandard('catalog', { editSkillId: null, openAddForm: false });
   };
 
-  // Manager-only: Add & Delete Competency Handlers
+  const handleOpenEditCompetency = (skill: SkillDefinition) => {
+    handleOpenAssessmentStandard('catalog', { editSkillId: skill.id, openAddForm: false });
+  };
+
+  // Manager-only: Add, Edit & Delete Competency Handlers
   const handleAddSkill = (newSkill: SkillDefinition) => {
     if (currentUser.roleType !== 'manager' || !isManagerUnlocked) return;
     const nextSkills = [...skillsRef.current, newSkill];
@@ -452,6 +468,37 @@ export default function App() {
     setAuditLogs((prev) => [audit, ...prev]);
 
     saveSkillToFirestore(newSkill).catch((err) => console.warn('Firestore skill save skipped:', err));
+    saveAuditLogToFirestore(audit).catch((err) => console.warn('Firestore audit sync skipped:', err));
+  };
+
+  const handleUpdateSkill = (updatedSkill: SkillDefinition) => {
+    if (currentUser.roleType !== 'manager' || !isManagerUnlocked) return;
+    const prevSkill = skillsRef.current.find((s) => s.id === updatedSkill.id);
+    const nextSkills = skillsRef.current.map((s) =>
+      s.id === updatedSkill.id ? updatedSkill : s
+    );
+    skillsRef.current = nextSkills;
+    setSkills(nextSkills);
+
+    if (selectedCellTarget?.skill.id === updatedSkill.id) {
+      setSelectedCellTarget((prev) => (prev ? { ...prev, skill: updatedSkill } : prev));
+    }
+
+    const audit: AuditRecord = {
+      id: `aud_${Date.now()}`,
+      timestamp: new Date().toISOString().replace('T', ' ').substring(0, 16),
+      engineerId: 'system_catalog',
+      engineerName: 'Katalog Kompetensi',
+      skillId: updatedSkill.id,
+      skillName: updatedSkill.nameId || updatedSkill.name,
+      previousLevel: (prevSkill?.targetByRole.senior ?? 3) as SkillLevel,
+      newLevel: updatedSkill.targetByRole.senior as SkillLevel,
+      updatedBy: `${currentUser.name} (Manager)`,
+      reason: `Memperbarui detail kompetensi "${updatedSkill.nameId || updatedSkill.name}" (${updatedSkill.category})`,
+    };
+    setAuditLogs((prev) => [audit, ...prev]);
+
+    saveSkillToFirestore(updatedSkill).catch((err) => console.warn('Firestore skill update skipped:', err));
     saveAuditLogToFirestore(audit).catch((err) => console.warn('Firestore audit sync skipped:', err));
   };
 
@@ -1353,6 +1400,7 @@ export default function App() {
               onAddStaff={handleOpenAddStaff}
               onEditStaff={handleOpenEditStaff}
               onManageCompetencies={handleOpenCompetencyCatalog}
+              onEditCompetency={handleOpenEditCompetency}
             />
 
             {/* Embedded Spider Chart preview below matrix */}
@@ -1711,12 +1759,19 @@ export default function App() {
 
       <AssessmentStandardModal
         isOpen={isAssessmentStandardOpen}
-        onClose={() => setIsAssessmentStandardOpen(false)}
+        onClose={() => {
+          setIsAssessmentStandardOpen(false);
+          setCatalogInitialEditSkillId(null);
+          setCatalogInitialOpenAddForm(false);
+        }}
         isManagerAuthorized={currentUser.roleType === 'manager' && isManagerUnlocked}
         skills={skills}
         engineers={engineers}
         initialTab={assessmentModalTab}
+        initialEditSkillId={catalogInitialEditSkillId}
+        initialOpenAddForm={catalogInitialOpenAddForm}
         onAddSkill={handleAddSkill}
+        onUpdateSkill={handleUpdateSkill}
         onDeleteSkill={handleDeleteSkill}
       />
 

@@ -31,7 +31,10 @@ interface AssessmentStandardModalProps {
   skills: SkillDefinition[];
   engineers: Engineer[];
   initialTab?: AssessmentModalTab;
+  initialEditSkillId?: string | null;
+  initialOpenAddForm?: boolean;
   onAddSkill: (newSkill: SkillDefinition) => void;
+  onUpdateSkill: (updatedSkill: SkillDefinition) => void;
   onDeleteSkill: (skillId: string) => void;
 }
 
@@ -42,7 +45,10 @@ export const AssessmentStandardModal: React.FC<AssessmentStandardModalProps> = (
   skills,
   engineers,
   initialTab = 'catalog',
+  initialEditSkillId = null,
+  initialOpenAddForm = false,
   onAddSkill,
+  onUpdateSkill,
   onDeleteSkill,
 }) => {
   const [activeTab, setActiveTab] = useState<AssessmentModalTab>(initialTab);
@@ -269,7 +275,10 @@ Tahap 4: Sistem menerbitkan laporan otomatis IDP (Individual Development Plan) 3
               skills={skills}
               engineers={engineers}
               isManagerAuthorized={isManagerAuthorized}
+              initialEditSkillId={initialEditSkillId}
+              initialOpenAddForm={initialOpenAddForm}
               onAddSkill={onAddSkill}
+              onUpdateSkill={onUpdateSkill}
               onDeleteSkill={onDeleteSkill}
             />
           )}

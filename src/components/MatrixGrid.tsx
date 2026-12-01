@@ -71,6 +71,7 @@ interface MatrixGridProps {
   onAddStaff?: () => void;
   onEditStaff?: (engineer: Engineer) => void;
   onManageCompetencies?: () => void;
+  onEditCompetency?: (skill: SkillDefinition) => void;
 }
 
 export const MatrixGrid: React.FC<MatrixGridProps> = ({
@@ -83,6 +84,7 @@ export const MatrixGrid: React.FC<MatrixGridProps> = ({
   onAddStaff,
   onEditStaff,
   onManageCompetencies,
+  onEditCompetency,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<SkillCategory | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -113,10 +115,12 @@ export const MatrixGrid: React.FC<MatrixGridProps> = ({
   // Filter skills based on category and search
   const filteredSkills = skills.filter((skill) => {
     const matchesCategory = selectedCategory === 'all' || skill.category === selectedCategory;
+    const q = searchQuery.toLowerCase();
     const matchesSearch = 
-      skill.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      skill.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      skill.unitOrStandard?.toLowerCase().includes(searchQuery.toLowerCase());
+      skill.name.toLowerCase().includes(q) ||
+      (skill.nameId || '').toLowerCase().includes(q) ||
+      skill.description.toLowerCase().includes(q) ||
+      skill.unitOrStandard?.toLowerCase().includes(q);
     return matchesCategory && matchesSearch;
   });
 
@@ -313,10 +317,10 @@ export const MatrixGrid: React.FC<MatrixGridProps> = ({
               type="button"
               onClick={onManageCompetencies}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-linear-to-r from-amber-500/15 to-orange-500/15 hover:from-amber-500/25 hover:to-orange-500/25 text-amber-800 dark:text-amber-300 border border-amber-400/60 dark:border-amber-700/70 text-xs font-semibold transition-all whitespace-nowrap shadow-2xs cursor-pointer"
-              title="Penjelasan detail kompetensi serta tambah/hapus kompetensi (Khusus Manager)"
+              title="Penjelasan detail kompetensi serta tambah, edit, & hapus kompetensi (Khusus Manager)"
             >
               <BookOpen className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              <span>Penjelasan &amp; Kelola Kompetensi</span>
+              <span>Kelola / Edit Kompetensi</span>
             </button>
           )}
 
@@ -487,16 +491,28 @@ export const MatrixGrid: React.FC<MatrixGridProps> = ({
                           }`}
                         >
                           <div className="flex flex-col gap-0.5">
-                            <div className="flex items-center gap-1.5">
-                              <span className={`w-2 h-2 rounded-full shrink-0 ${catTheme.dot}`} />
-                              {isSPOF && (
-                                <span title="Kritis: Single point of failure (SPOF)">
-                                  <AlertTriangle className="w-3 h-3 text-amber-500 shrink-0" />
+                            <div className="flex items-center justify-between gap-1">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className={`w-2 h-2 rounded-full shrink-0 ${catTheme.dot}`} />
+                                {isSPOF && (
+                                  <span title="Kritis: Single point of failure (SPOF)">
+                                    <AlertTriangle className="w-3 h-3 text-amber-500 shrink-0" />
+                                  </span>
+                                )}
+                                <span className="font-bold text-slate-900 dark:text-slate-100 truncate" title={skill.nameId || skill.name}>
+                                  {skill.name}
                                 </span>
+                              </div>
+                              {currentUser.roleType === 'manager' && isManagerUnlocked && onEditCompetency && (
+                                <button
+                                  type="button"
+                                  onClick={() => onEditCompetency(skill)}
+                                  className="p-0.5 rounded hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors shrink-0 cursor-pointer"
+                                  title={`Edit kompetensi "${skill.nameId || skill.name}" (Khusus Manager)`}
+                                >
+                                  <Edit3 className="w-3 h-3" />
+                                </button>
                               )}
-                              <span className="font-bold text-slate-900 dark:text-slate-100 truncate" title={skill.name}>
-                                {skill.name}
-                              </span>
                             </div>
                             <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate pl-3.5">
                               {skill.unitOrStandard || skill.category}
