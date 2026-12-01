@@ -18,7 +18,9 @@ import {
   INITIAL_ENGINEERS, 
   INITIAL_USERS, 
   INITIAL_AUDIT_LOGS, 
-  SKILL_DEFINITIONS 
+  SKILL_DEFINITIONS,
+  REMOVED_SEED_ENGINEER_IDS,
+  REMOVED_SEED_AUDIT_IDS
 } from './data/initialData';
 import { generateAutomatedReport } from './utils/reportGenerator';
 import { getAvatarGradient } from './utils/domainColors';
@@ -104,11 +106,16 @@ export default function App() {
     localStorage.setItem('mechmatrix_theme', theme);
   }, [theme]);
 
-  // Engineers state with persistence
+  // Engineers state with persistence (filtering out removed initial members)
   const [engineers, setEngineers] = useState<Engineer[]>(() => {
     const saved = localStorage.getItem('mechmatrix_engineers');
     if (saved) {
-      try { return JSON.parse(saved); } catch (e) { /* ignore */ }
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((eng: Engineer) => !REMOVED_SEED_ENGINEER_IDS.has(eng.id));
+        }
+      } catch (e) { /* ignore */ }
     }
     return INITIAL_ENGINEERS;
   });
@@ -153,7 +160,7 @@ export default function App() {
   const [supervisorNotice, setSupervisorNotice] = useState<string | null>(null);
 
   // Mode Akses: Wajib mulai dalam mode Viewer saat pertama kali buka app
-  const defaultViewerUser = INITIAL_USERS.find((u) => u.roleType === 'viewer') || INITIAL_USERS[3];
+  const defaultViewerUser = INITIAL_USERS.find((u) => u.roleType === 'viewer') || INITIAL_USERS[INITIAL_USERS.length - 1];
   const [currentUser, setCurrentUser] = useState<CurrentUser>(defaultViewerUser);
 
   // Password Authentication State (Selalu terkunci saat buka app / reload)
@@ -202,17 +209,29 @@ export default function App() {
 
     const unsubEng = subscribeToEngineers((data) => {
       if (data && data.length > 0) {
-        engineersRef.current = data;
-        setEngineers(data);
+        const removedInCloud = data.filter((e) => REMOVED_SEED_ENGINEER_IDS.has(e.id));
+        if (removedInCloud.length > 0) {
+          removedInCloud.forEach((e) => {
+            deleteEngineerFromFirestore(e.id).catch((err) =>
+              console.warn(`Firestore cleanup skipped for ${e.id}:`, err)
+            );
+          });
+        }
+        const cleanList = data.filter((e) => !REMOVED_SEED_ENGINEER_IDS.has(e.id));
+        engineersRef.current = cleanList;
+        setEngineers(cleanList);
       } else {
-        // Initial seeding if Firestore collection is empty
-        seedInitialFirestoreData(INITIAL_ENGINEERS, INITIAL_AUDIT_LOGS);
+        engineersRef.current = [];
+        setEngineers([]);
       }
     });
 
     const unsubAudit = subscribeToAuditLogs((logs) => {
       if (logs && logs.length > 0) {
-        setAuditLogs(logs);
+        const cleanLogs = logs.filter(
+          (l) => !REMOVED_SEED_AUDIT_IDS.has(l.id) && !REMOVED_SEED_ENGINEER_IDS.has(l.engineerId)
+        );
+        setAuditLogs(cleanLogs);
       }
     });
 
@@ -310,7 +329,7 @@ export default function App() {
     setIsSupervisorUnlocked(false);
     sessionStorage.removeItem('mech_manager_unlocked');
     sessionStorage.removeItem('mech_supervisor_unlocked');
-    const viewerUser = INITIAL_USERS.find((u) => u.roleType === 'viewer') || INITIAL_USERS[3];
+    const viewerUser = INITIAL_USERS.find((u) => u.roleType === 'viewer') || INITIAL_USERS[INITIAL_USERS.length - 1];
     setCurrentUser(viewerUser);
   };
 
@@ -330,7 +349,14 @@ export default function App() {
   const [auditLogs, setAuditLogs] = useState<AuditRecord[]>(() => {
     const saved = localStorage.getItem('mechmatrix_audit_logs');
     if (saved) {
-      try { return JSON.parse(saved); } catch (e) { /* ignore */ }
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.filter(
+            (l: AuditRecord) => !REMOVED_SEED_AUDIT_IDS.has(l.id) && !REMOVED_SEED_ENGINEER_IDS.has(l.engineerId)
+          );
+        }
+      } catch (e) { /* ignore */ }
     }
     return INITIAL_AUDIT_LOGS;
   });
@@ -341,15 +367,21 @@ export default function App() {
 
   // Synchronize master data to embedded SQL engine (database: MechMatrix Engineering, User: Engineering)
   useEffect(() => {
-    if (engineers && engineers.length > 0) {
-      syncDataToSql(engineers, auditLogs).catch((err) => {
-        console.warn('Background SQL sync:', err);
-      });
-    }
+    syncDataToSql(engineers, auditLogs).catch((err) => {
+      console.warn('Background SQL sync:', err);
+    });
   }, [engineers, auditLogs]);
 
   // Selected engineer for radar overview
-  const [selectedEngineerId, setSelectedEngineerId] = useState<string>(engineers[0].id);
+  const [selectedEngineerId, setSelectedEngineerId] = useState<string>(engineers[0]?.id || '');
+
+  useEffect(() => {
+    if (engineers.length === 0) {
+      if (selectedEngineerId !== '') setSelectedEngineerId('');
+    } else if (!engineers.some((e) => e.id === selectedEngineerId)) {
+      setSelectedEngineerId(engineers[0].id);
+    }
+  }, [engineers, selectedEngineerId]);
 
   // Active view tab
   const [activeTab, setActiveTab] = useState<'matrix' | 'spider' | 'analisis_gap' | 'smart_dispatch' | 'gap_analysis'>('matrix');
@@ -607,7 +639,8 @@ export default function App() {
   };
 
   // Open automated report for any engineer
-  const handleOpenReport = (engineer: Engineer) => {
+  const handleOpenReport = (engineer?: Engineer) => {
+    if (!engineer) return;
     const generated = generateAutomatedReport(engineer, engineers, SKILL_DEFINITIONS);
     setActiveReport(generated);
     setReportTargetEngineer(engineer);
@@ -1031,7 +1064,10 @@ export default function App() {
 
             <button
               onClick={() => handleOpenReport(engineers.find((e) => e.id === selectedEngineerId) || engineers[0])}
-              className="px-3.5 py-2 text-xs font-semibold text-white bg-linear-to-r from-cyan-600 via-indigo-600 to-violet-600 hover:brightness-110 rounded-xl transition-all whitespace-nowrap shrink-0 shadow-sm shadow-indigo-500/25 cursor-pointer"
+              disabled={engineers.length === 0}
+              className={`px-3.5 py-2 text-xs font-semibold text-white bg-linear-to-r from-cyan-600 via-indigo-600 to-violet-600 rounded-xl transition-all whitespace-nowrap shrink-0 shadow-sm shadow-indigo-500/25 ${
+                engineers.length === 0 ? 'opacity-50 cursor-not-allowed' : 'hover:brightness-110 cursor-pointer'
+              }`}
             >
               Laporan Pengembangan
             </button>
@@ -1089,7 +1125,9 @@ export default function App() {
             <div className="text-2xl font-extrabold font-mono text-indigo-600 dark:text-indigo-400 tabular-nums mt-2">
               {divisionAvgScore} <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">/ 5.0</span>
             </div>
-            <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1">Status: Kompeten (L3 Mandiri)</div>
+            <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1">
+              {totalEngineers > 0 ? 'Status: Kompeten (L3 Mandiri)' : 'Belum ada data personil'}
+            </div>
           </div>
 
           <div className="p-4 rounded-2xl border border-amber-200/80 dark:border-amber-800/60 bg-linear-to-br from-white via-amber-50/60 to-orange-50/80 dark:from-slate-900 dark:via-amber-950/25 dark:to-orange-950/25 shadow-2xs">
@@ -1234,6 +1272,25 @@ export default function App() {
               )}
             </div>
 
+            {engineers.length === 0 ? (
+              <div className="p-10 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm text-center space-y-3 shadow-xs">
+                <div className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                  Belum Ada Profil Insinyur di Katalog IDP
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                  Silakan tambahkan personil insinyur baru untuk menghasilkan Rencana Pengembangan Individu (IDP) dan QR Code secara otomatis.
+                </p>
+                {currentUser.roleType === 'manager' && (
+                  <button
+                    onClick={handleOpenAddStaff}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-linear-to-r from-emerald-500 to-teal-600 hover:brightness-110 text-white font-semibold text-xs transition-all shadow-sm cursor-pointer"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>Input Staff Baru</span>
+                  </button>
+                )}
+              </div>
+            ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4">
               {engineers.map((eng) => {
                 const rep = generateAutomatedReport(eng, engineers, SKILL_DEFINITIONS);
@@ -1388,6 +1445,7 @@ export default function App() {
                 );
               })}
             </div>
+            )}
           </div>
         )}
       </main>

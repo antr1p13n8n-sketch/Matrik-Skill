@@ -27,8 +27,21 @@ export const SpiderOverviewSection: React.FC<SpiderOverviewSectionProps> = ({
 }) => {
   const [compareMode, setCompareMode] = useState<'target' | 'team_avg' | 'peer'>('target');
   const [peerEngineerId, setPeerEngineerId] = useState<string>(
-    engineers.find((e) => e.id !== selectedEngineerId)?.id || engineers[0].id
+    engineers.find((e) => e.id !== selectedEngineerId)?.id || engineers[0]?.id || ''
   );
+
+  if (engineers.length === 0) {
+    return (
+      <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 rounded-2xl p-8 text-center shadow-sm">
+        <div className="text-sm font-bold text-slate-800 dark:text-slate-100">
+          Belum Ada Data Insinyur Terdaftar
+        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+          Tambahkan personil insinyur baru melalui tombol &ldquo;Input Staff Baru&rdquo; untuk menampilkan grafik Spider Chart dan Progres Kompetensi.
+        </p>
+      </div>
+    );
+  }
 
   const currentEngineer = engineers.find((e) => e.id === selectedEngineerId) || engineers[0];
   const peerEngineer = engineers.find((e) => e.id === peerEngineerId) || engineers[1] || engineers[0];

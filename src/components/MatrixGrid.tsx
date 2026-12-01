@@ -118,12 +118,14 @@ export const MatrixGrid: React.FC<MatrixGridProps> = ({
 
   // Calculate single point of failure (SPOF): skills where only 0 or 1 engineer has Level >= 3
   const spofSkillIds = new Set<string>();
-  skills.forEach((skill) => {
-    const competentCount = engineers.filter((eng) => (eng.skills[skill.id] ?? 0) >= 3).length;
-    if (competentCount <= 1) {
-      spofSkillIds.add(skill.id);
-    }
-  });
+  if (engineers.length > 0) {
+    skills.forEach((skill) => {
+      const competentCount = engineers.filter((eng) => (eng.skills[skill.id] ?? 0) >= 3).length;
+      if (competentCount <= 1) {
+        spofSkillIds.add(skill.id);
+      }
+    });
+  }
 
   const displayedSkills = filterBottlenecksOnly 
     ? filteredSkills.filter((s) => spofSkillIds.has(s.id))
@@ -493,8 +495,44 @@ export const MatrixGrid: React.FC<MatrixGridProps> = ({
             </thead>
 
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-              {engineers.map((engineer) => {
-                const isCurrentSelf = currentUser.engineerId === engineer.id;
+              {engineers.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={
+                      2 +
+                      Math.max(
+                        1,
+                        groupedColumns.reduce(
+                          (acc, g) => acc + (collapsedGroups[g.id] ? 1 : g.skills.length),
+                          0
+                        )
+                      )
+                    }
+                    className="p-8 text-center"
+                  >
+                    <div className="max-w-md mx-auto space-y-2.5">
+                      <div className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                        Belum Ada Anggota / Insinyur Terdaftar
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Daftar personil masih kosong. Tambahkan insinyur baru untuk mulai memetakan matriks kompetensi teknis.
+                      </p>
+                      {currentUser.roleType === 'manager' && onAddStaff && (
+                        <button
+                          type="button"
+                          onClick={onAddStaff}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-linear-to-r from-cyan-600 to-indigo-600 hover:brightness-110 text-white text-xs font-semibold transition-all shadow-sm cursor-pointer"
+                        >
+                          <UserPlus className="w-3.5 h-3.5" />
+                          <span>Input Staff Baru</span>
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                engineers.map((engineer) => {
+                  const isCurrentSelf = currentUser.engineerId === engineer.id;
 
                 return (
                   <tr
@@ -658,7 +696,8 @@ export const MatrixGrid: React.FC<MatrixGridProps> = ({
                     )}
                   </tr>
                 );
-              })}
+              })
+              )}
             </tbody>
           </table>
         </div>
