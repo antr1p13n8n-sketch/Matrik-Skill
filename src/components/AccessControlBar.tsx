@@ -87,8 +87,8 @@ export const AccessControlBar: React.FC<AccessControlBarProps> = ({
   return (
     <div className="relative bg-white/85 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 text-xs no-print">
       <div className="h-0.5 w-full bg-linear-to-r from-cyan-500 via-violet-500 to-fuchsia-500" />
-      <div className="px-4 py-2">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div className="px-4 sm:px-6 xl:px-8 py-2">
+        <div className="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-3">
           {/* Left: Role indicator & User Switcher */}
           <div className="flex items-center gap-2.5">
             <span className="text-slate-500 dark:text-slate-400 font-medium">Mode Akses:</span>

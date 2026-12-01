@@ -886,8 +886,8 @@ export default function App() {
       )}
 
       {/* 2. Top Navigation Bar (Strict Top Bar Contract: 3 Zones separated by gap-8) */}
-      <header className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800/80 px-6 py-3 sticky top-0 z-30 shadow-xs">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-8">
+      <header className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 xl:px-8 py-3 sticky top-0 z-30 shadow-xs">
+        <div className="max-w-[1920px] mx-auto flex items-center justify-between gap-8">
           {/* Zone 1: Customizable Wordmark / Company Logo */}
           <div className="flex items-center gap-2">
             <button
@@ -1063,7 +1063,7 @@ export default function App() {
       </header>
 
       {/* 3. Main Workspace Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <main className="flex-1 max-w-[1920px] w-full mx-auto px-4 sm:px-6 xl:px-8 py-6 space-y-6">
         {/* Executive Department KPI Strip */}
         <section className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
           <div className="p-4 rounded-2xl border border-cyan-200/80 dark:border-cyan-800/60 bg-linear-to-br from-white via-cyan-50/60 to-sky-50/80 dark:from-slate-900 dark:via-cyan-950/25 dark:to-sky-950/25 shadow-2xs">
@@ -1234,7 +1234,7 @@ export default function App() {
               )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4">
               {engineers.map((eng) => {
                 const rep = generateAutomatedReport(eng, engineers, SKILL_DEFINITIONS);
                 const idpDirectUrl = getEngineerIdpUrl(eng.id);
@@ -1393,8 +1393,8 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-200/80 dark:border-slate-800/80 py-6 px-6 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md text-xs text-slate-500">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+      <footer className="border-t border-slate-200/80 dark:border-slate-800/80 py-6 px-4 sm:px-6 xl:px-8 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md text-xs text-slate-500">
+        <div className="max-w-[1920px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-linear-to-r from-cyan-500 to-indigo-500" />
             <span className="font-bold text-slate-800 dark:text-slate-200">MechMatrix</span>

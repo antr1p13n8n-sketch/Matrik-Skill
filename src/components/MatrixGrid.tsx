@@ -9,7 +9,57 @@ import {
 } from '../types/skills';
 import { SKILL_CATEGORIES } from '../data/initialData';
 import { DOMAIN_COLOR_MAP, getAvatarGradient } from '../utils/domainColors';
-import { Search, AlertTriangle, Download, CheckCircle2, UserPlus, Edit3, Award, Crown, Zap, TrendingUp, CircleDot, Minus } from 'lucide-react';
+import { Search, AlertTriangle, Download, CheckCircle2, UserPlus, Edit3, Award, Crown, Zap, TrendingUp, CircleDot, Minus, ChevronDown, ChevronRight, Wrench, Cpu, ShieldCheck, ChevronsUpDown } from 'lucide-react';
+
+type SkillGroupId = 'core_mechanical' | 'software_simulation' | 'regulatory';
+
+interface SkillGroupConfig {
+  id: SkillGroupId;
+  label: string;
+  subtitle: string;
+  categories: SkillCategory[];
+  headerBg: string;
+  badgeClass: string;
+  chipActive: string;
+  chipCollapsed: string;
+  icon: React.ReactNode;
+}
+
+const SKILL_GROUPS: SkillGroupConfig[] = [
+  {
+    id: 'core_mechanical',
+    label: 'Core Mechanical',
+    subtitle: 'CAD, GD&T & Manufaktur',
+    categories: ['cad_design', 'materials_mfg'],
+    headerBg: 'bg-linear-to-r from-sky-50/90 via-cyan-50/70 to-emerald-50/80 dark:from-sky-950/50 dark:via-cyan-950/35 dark:to-emerald-950/40',
+    badgeClass: 'bg-sky-500/15 text-sky-800 dark:text-sky-200 border-sky-300/80 dark:border-sky-700/70',
+    chipActive: 'bg-sky-50 dark:bg-sky-950/50 text-sky-800 dark:text-sky-200 border-sky-300 dark:border-sky-700',
+    chipCollapsed: 'bg-slate-100/80 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700',
+    icon: <Wrench className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />,
+  },
+  {
+    id: 'software_simulation',
+    label: 'Software/Simulation',
+    subtitle: 'FEA, CFD & Mekatronika',
+    categories: ['structural_fea', 'thermal_cfd', 'mechatronics'],
+    headerBg: 'bg-linear-to-r from-indigo-50/90 via-orange-50/50 to-fuchsia-50/80 dark:from-indigo-950/50 dark:via-slate-900/60 dark:to-fuchsia-950/40',
+    badgeClass: 'bg-indigo-500/15 text-indigo-800 dark:text-indigo-200 border-indigo-300/80 dark:border-indigo-700/70',
+    chipActive: 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-200 border-indigo-300 dark:border-indigo-700',
+    chipCollapsed: 'bg-slate-100/80 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700',
+    icon: <Cpu className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />,
+  },
+  {
+    id: 'regulatory',
+    label: 'Regulatory',
+    subtitle: 'Kualitas, RAMS & Standar',
+    categories: ['quality_reliability', 'standards_compliance'],
+    headerBg: 'bg-linear-to-r from-teal-50/90 via-violet-50/75 to-purple-50/80 dark:from-teal-950/45 dark:via-violet-950/45 dark:to-purple-950/40',
+    badgeClass: 'bg-violet-500/15 text-violet-800 dark:text-violet-200 border-violet-300/80 dark:border-violet-700/70',
+    chipActive: 'bg-violet-50 dark:bg-violet-950/50 text-violet-800 dark:text-violet-200 border-violet-300 dark:border-violet-700',
+    chipCollapsed: 'bg-slate-100/80 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700',
+    icon: <ShieldCheck className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />,
+  },
+];
 
 interface MatrixGridProps {
   engineers: Engineer[];
@@ -33,6 +83,28 @@ export const MatrixGrid: React.FC<MatrixGridProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<SkillCategory | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterBottlenecksOnly, setFilterBottlenecksOnly] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<SkillGroupId, boolean>>({
+    core_mechanical: false,
+    software_simulation: false,
+    regulatory: false,
+  });
+
+  const toggleGroup = (groupId: SkillGroupId) => {
+    setCollapsedGroups((prev) => ({
+      ...prev,
+      [groupId]: !prev[groupId],
+    }));
+  };
+
+  const handleSelectCategory = (cat: SkillCategory | 'all') => {
+    setSelectedCategory(cat);
+    if (cat !== 'all') {
+      const parentGroup = SKILL_GROUPS.find((g) => g.categories.includes(cat));
+      if (parentGroup) {
+        setCollapsedGroups((prev) => ({ ...prev, [parentGroup.id]: false }));
+      }
+    }
+  };
 
   // Filter skills based on category and search
   const filteredSkills = skills.filter((skill) => {
@@ -56,6 +128,24 @@ export const MatrixGrid: React.FC<MatrixGridProps> = ({
   const displayedSkills = filterBottlenecksOnly 
     ? filteredSkills.filter((s) => spofSkillIds.has(s.id))
     : filteredSkills;
+
+  // Group displayed skills under collapsible domain headers
+  const groupedColumns = SKILL_GROUPS.map((group) => ({
+    ...group,
+    skills: displayedSkills.filter((s) => group.categories.includes(s.category)),
+  })).filter((g) => g.skills.length > 0);
+
+  const hasExpandedGroup = groupedColumns.some((g) => !collapsedGroups[g.id]);
+  const areAllCollapsed = groupedColumns.length > 0 && groupedColumns.every((g) => collapsedGroups[g.id]);
+
+  const handleToggleAllGroups = () => {
+    const nextState = !areAllCollapsed;
+    setCollapsedGroups({
+      core_mechanical: nextState,
+      software_simulation: nextState,
+      regulatory: nextState,
+    });
+  };
 
   // Level cell style helper
   const getLevelBadgeStyle = (level: SkillLevel) => {
@@ -168,9 +258,9 @@ export const MatrixGrid: React.FC<MatrixGridProps> = ({
       )}
 
       {/* Filter and Control Bar */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+      <div className="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs">
         {/* Search */}
-        <div className="relative flex-1 max-w-sm">
+        <div className="relative flex-1 sm:max-w-md">
           <Search className="w-4 h-4 absolute left-3 top-2.5 text-cyan-600 dark:text-cyan-400" />
           <input
             type="text"
@@ -184,7 +274,7 @@ export const MatrixGrid: React.FC<MatrixGridProps> = ({
         {/* Category Tabs */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
           <button
-            onClick={() => setSelectedCategory('all')}
+            onClick={() => handleSelectCategory('all')}
             className={`px-3 py-1.5 text-xs rounded-lg font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
               selectedCategory === 'all'
                 ? 'bg-linear-to-r from-cyan-500 via-sky-500 to-indigo-600 text-white border-transparent shadow-sm shadow-cyan-500/25'
@@ -199,7 +289,7 @@ export const MatrixGrid: React.FC<MatrixGridProps> = ({
             return (
               <button
                 key={cat.id}
-                onClick={() => setSelectedCategory(cat.id)}
+                onClick={() => handleSelectCategory(cat.id)}
                 className={`px-2.5 py-1.5 text-xs rounded-lg font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer border flex items-center gap-1.5 ${
                   isSelected ? theme.pillActive : theme.pillIdle
                 }`}
@@ -235,49 +325,171 @@ export const MatrixGrid: React.FC<MatrixGridProps> = ({
 
       {/* High-Density Matrix Table */}
       <div className="border border-slate-200/90 dark:border-slate-800 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm overflow-hidden shadow-sm">
+        {/* Group Collapse / Expand Quick Bar */}
+        {groupedColumns.length > 0 && (
+          <div className="px-3.5 py-2.5 bg-slate-50/80 dark:bg-slate-850/80 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-slate-600 dark:text-slate-300">Grup Kompetensi:</span>
+              {groupedColumns.map((group) => {
+                const isCollapsed = collapsedGroups[group.id];
+                return (
+                  <button
+                    key={group.id}
+                    type="button"
+                    onClick={() => toggleGroup(group.id)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-semibold transition-all cursor-pointer ${
+                      isCollapsed ? group.chipCollapsed : group.chipActive
+                    }`}
+                    title={isCollapsed ? `Buka grup ${group.label}` : `Tutup (collapse) grup ${group.label}`}
+                  >
+                    {isCollapsed ? (
+                      <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    {group.icon}
+                    <span>{group.label}</span>
+                    <span className="px-1.5 py-0.2 rounded bg-white/75 dark:bg-slate-900/60 font-mono text-[10px]">
+                      {group.skills.length}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={handleToggleAllGroups}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-cyan-400 font-semibold transition-colors cursor-pointer"
+            >
+              <ChevronsUpDown className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+              <span>{areAllCollapsed ? 'Expand Semua' : 'Collapse Semua'}</span>
+            </button>
+          </div>
+        )}
+
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
+              {/* Tier 1: Collapsible Skill Group Headers */}
               <tr className="bg-linear-to-r from-slate-50 via-cyan-50/40 to-indigo-50/40 dark:from-slate-850 dark:via-slate-900 dark:to-slate-900 border-b border-slate-200 dark:border-slate-800">
                 {/* Fixed column: Engineer info */}
-                <th className="p-3 font-bold text-slate-800 dark:text-slate-200 sticky left-0 bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-sm z-10 min-w-[240px] shadow-xs">
+                <th
+                  rowSpan={hasExpandedGroup ? 2 : 1}
+                  className="p-3 font-bold text-slate-800 dark:text-slate-200 sticky left-0 bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-sm z-20 min-w-[240px] shadow-xs align-middle"
+                >
                   Insinyur & Peran Jabatan
                 </th>
-                <th className="p-3 font-bold text-slate-800 dark:text-slate-200 text-center min-w-[120px]">
+                <th
+                  rowSpan={hasExpandedGroup ? 2 : 1}
+                  className="p-3 font-bold text-slate-800 dark:text-slate-200 text-center min-w-[116px] border-r border-slate-200/80 dark:border-slate-800 align-middle"
+                >
                   Laporan IDP
                 </th>
 
-                {/* Skill Columns */}
-                {displayedSkills.map((skill) => {
-                  const isSPOF = spofSkillIds.has(skill.id);
-                  const catTheme = DOMAIN_COLOR_MAP[skill.category];
-                  return (
-                    <th
-                      key={skill.id}
-                      className={`p-2.5 font-medium border-l border-slate-200/80 dark:border-slate-800 min-w-[132px] max-w-[162px] ${
-                        isSPOF ? 'bg-amber-50/70 dark:bg-amber-950/25' : catTheme.headerTint
-                      }`}
-                    >
-                      <div className="flex flex-col gap-0.5">
-                        <div className="flex items-center gap-1.5">
-                          <span className={`w-2 h-2 rounded-full shrink-0 ${catTheme.dot}`} />
-                          {isSPOF && (
-                            <span title="Kritis: Single point of failure (SPOF)">
-                              <AlertTriangle className="w-3 h-3 text-amber-500 shrink-0" />
+                {groupedColumns.length === 0 ? (
+                  <th className="p-3 font-semibold text-slate-400 dark:text-slate-500 text-center border-l border-slate-200/90 dark:border-slate-800">
+                    Hasil Pencarian Kompetensi
+                  </th>
+                ) : (
+                  groupedColumns.map((group) => {
+                    const isCollapsed = collapsedGroups[group.id];
+                    const groupSpofCount = group.skills.filter((s) => spofSkillIds.has(s.id)).length;
+
+                    return (
+                      <th
+                        key={`group-hdr-${group.id}`}
+                        colSpan={isCollapsed ? 1 : group.skills.length}
+                        rowSpan={isCollapsed && hasExpandedGroup ? 2 : 1}
+                        className={`p-0 border-l border-slate-200/90 dark:border-slate-800 align-middle ${group.headerBg} ${
+                          isCollapsed ? 'min-w-[164px]' : ''
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleGroup(group.id)}
+                          className="w-full h-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:brightness-95 dark:hover:brightness-110 transition-all cursor-pointer"
+                          title={
+                            isCollapsed
+                              ? `Klik untuk membuka ${group.skills.length} kompetensi di ${group.label}`
+                              : `Klik untuk menyembunyikan kolom ${group.label}`
+                          }
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="p-1 rounded-md bg-white/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-700/70 shadow-2xs shrink-0">
+                              {group.icon}
                             </span>
-                          )}
-                          <span className="font-bold text-slate-900 dark:text-slate-100 truncate" title={skill.name}>
-                            {skill.name}
+                            <div className="min-w-0">
+                              <div className="font-extrabold text-slate-900 dark:text-slate-100 text-xs flex items-center gap-1.5 truncate">
+                                <span className="truncate">{group.label}</span>
+                                <span className={`px-1.5 py-0.2 rounded border text-[10px] font-mono font-bold shrink-0 ${group.badgeClass}`}>
+                                  {group.skills.length}
+                                </span>
+                                {groupSpofCount > 0 && (
+                                  <span
+                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-400/40 text-[9.5px] font-bold shrink-0"
+                                    title={`${groupSpofCount} kompetensi kritis (SPOF)`}
+                                  >
+                                    <AlertTriangle className="w-2.5 h-2.5" />
+                                    {groupSpofCount}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                                {isCollapsed ? 'Terkumpul • Klik untuk buka' : group.subtitle}
+                              </div>
+                            </div>
+                          </div>
+                          <span className="p-1 rounded-md text-slate-500 dark:text-slate-400 bg-white/60 dark:bg-slate-900/50 shrink-0">
+                            {isCollapsed ? (
+                              <ChevronRight className="w-3.5 h-3.5" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            )}
                           </span>
-                        </div>
-                        <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate pl-3.5">
-                          {skill.unitOrStandard || skill.category}
-                        </div>
-                      </div>
-                    </th>
-                  );
-                })}
+                        </button>
+                      </th>
+                    );
+                  })
+                )}
               </tr>
+
+              {/* Tier 2: Individual Skill Columns for Expanded Groups */}
+              {hasExpandedGroup && (
+                <tr className="bg-slate-50/70 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800">
+                  {groupedColumns.map((group) => {
+                    if (collapsedGroups[group.id]) return null;
+                    return group.skills.map((skill) => {
+                      const isSPOF = spofSkillIds.has(skill.id);
+                      const catTheme = DOMAIN_COLOR_MAP[skill.category];
+                      return (
+                        <th
+                          key={skill.id}
+                          className={`p-2.5 font-medium border-l border-slate-200/80 dark:border-slate-800 min-w-[136px] max-w-[166px] ${
+                            isSPOF ? 'bg-amber-50/70 dark:bg-amber-950/25' : catTheme.headerTint
+                          }`}
+                        >
+                          <div className="flex flex-col gap-0.5">
+                            <div className="flex items-center gap-1.5">
+                              <span className={`w-2 h-2 rounded-full shrink-0 ${catTheme.dot}`} />
+                              {isSPOF && (
+                                <span title="Kritis: Single point of failure (SPOF)">
+                                  <AlertTriangle className="w-3 h-3 text-amber-500 shrink-0" />
+                                </span>
+                              )}
+                              <span className="font-bold text-slate-900 dark:text-slate-100 truncate" title={skill.name}>
+                                {skill.name}
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate pl-3.5">
+                              {skill.unitOrStandard || skill.category}
+                            </div>
+                          </div>
+                        </th>
+                      );
+                    });
+                  })}
+                </tr>
+              )}
             </thead>
 
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -346,50 +558,104 @@ export const MatrixGrid: React.FC<MatrixGridProps> = ({
                       </button>
                     </td>
 
-                    {/* Skill Matrix Cells */}
-                    {displayedSkills.map((skill) => {
-                      const level = (engineer.skills[skill.id] ?? 0) as SkillLevel;
-                      const hasPendingSelf = engineer.selfAssessments?.[skill.id]?.status === 'pending';
-                      const badgeStyle = getLevelBadgeStyle(level);
-                      const profMeta = getProficiencyMeta(level);
-                      const levelLabel = SKILL_LEVEL_LABELS[level]?.labelId || `L${level}`;
-                      const isManager = currentUser.roleType === 'manager';
-                      const isSupervisor = currentUser.roleType === 'supervisor';
-                      const canEditThis = isManager || isSupervisor;
+                    {/* Grouped Skill Matrix Cells (Expanded Skills or Collapsed Summary) */}
+                    {groupedColumns.length === 0 ? (
+                      <td className="p-4 text-center text-slate-400 dark:text-slate-500 italic">
+                        Tidak ada kompetensi yang sesuai filter
+                      </td>
+                    ) : (
+                      groupedColumns.map((group) => {
+                        const isCollapsed = collapsedGroups[group.id];
 
-                      return (
-                        <td
-                          key={skill.id}
-                          className="p-1.5 text-center border-l border-slate-100 dark:border-slate-800/60"
-                        >
-                          <button
-                            onClick={() => onSelectCell(engineer, skill)}
-                            title={
-                              canEditThis
-                                ? `${levelLabel} (${profMeta.label}) — Klik untuk evaluasi kompetensi (${isManager ? 'Manager' : 'Supervisor'})`
-                                : `${levelLabel} (${profMeta.label}) — Lihat rincian keahlian ${skill.name}`
-                            }
-                            className={`w-full py-1.5 px-2 rounded-lg border text-xs transition-all flex items-center justify-between gap-1.5 relative ${badgeStyle} ${
-                              canEditThis ? 'hover:scale-[1.03] cursor-pointer shadow-2xs' : 'cursor-pointer hover:opacity-85'
-                            }`}
-                          >
-                            <span className="font-mono font-bold tabular-nums text-[11px] shrink-0">L{level}</span>
-                            <span
-                              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[9.5px] font-bold tracking-tight leading-none whitespace-nowrap ${profMeta.badgeClass}`}
+                        if (isCollapsed) {
+                          const totalGroupScore = group.skills.reduce(
+                            (acc, s) => acc + (engineer.skills[s.id] ?? 0),
+                            0
+                          );
+                          const avgGroupScore = group.skills.length > 0 ? totalGroupScore / group.skills.length : 0;
+                          const roundedLevel = Math.min(5, Math.max(0, Math.round(avgGroupScore))) as SkillLevel;
+                          const hasPendingInGroup = group.skills.some(
+                            (s) => engineer.selfAssessments?.[s.id]?.status === 'pending'
+                          );
+                          const badgeStyle = getLevelBadgeStyle(roundedLevel);
+                          const profMeta = getProficiencyMeta(roundedLevel);
+
+                          return (
+                            <td
+                              key={`collapsed-${group.id}`}
+                              className="p-1.5 text-center border-l border-slate-200/80 dark:border-slate-800/80 bg-slate-50/40 dark:bg-slate-900/30"
                             >
-                              {profMeta.icon}
-                              <span>{profMeta.label}</span>
-                            </span>
-                            {hasPendingSelf && (
-                              <span
-                                className="w-2.5 h-2.5 rounded-full bg-linear-to-r from-rose-500 to-amber-500 absolute -top-1 -right-1 ring-2 ring-white dark:ring-slate-900"
-                                title="Pengajuan mandiri menunggu review"
-                              />
-                            )}
-                          </button>
-                        </td>
-                      );
-                    })}
+                              <button
+                                type="button"
+                                onClick={() => toggleGroup(group.id)}
+                                title={`Rata-rata ${group.label}: L${avgGroupScore.toFixed(1)} (${profMeta.label}) dari ${group.skills.length} kompetensi. Klik untuk membuka rincian.`}
+                                className={`w-full py-1.5 px-2.5 rounded-lg border text-xs transition-all flex items-center justify-between gap-1.5 relative cursor-pointer hover:brightness-95 ${badgeStyle}`}
+                              >
+                                <span className="font-mono font-bold tabular-nums text-[11px] shrink-0">
+                                  Avg {avgGroupScore.toFixed(1)}
+                                </span>
+                                <span
+                                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[9.5px] font-bold tracking-tight leading-none whitespace-nowrap ${profMeta.badgeClass}`}
+                                >
+                                  {profMeta.icon}
+                                  <span>{profMeta.label}</span>
+                                </span>
+                                {hasPendingInGroup && (
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-full bg-linear-to-r from-rose-500 to-amber-500 absolute -top-1 -right-1 ring-2 ring-white dark:ring-slate-900"
+                                    title="Ada pengajuan mandiri menunggu review di grup ini"
+                                  />
+                                )}
+                              </button>
+                            </td>
+                          );
+                        }
+
+                        return group.skills.map((skill) => {
+                          const level = (engineer.skills[skill.id] ?? 0) as SkillLevel;
+                          const hasPendingSelf = engineer.selfAssessments?.[skill.id]?.status === 'pending';
+                          const badgeStyle = getLevelBadgeStyle(level);
+                          const profMeta = getProficiencyMeta(level);
+                          const levelLabel = SKILL_LEVEL_LABELS[level]?.labelId || `L${level}`;
+                          const isManager = currentUser.roleType === 'manager';
+                          const isSupervisor = currentUser.roleType === 'supervisor';
+                          const canEditThis = isManager || isSupervisor;
+
+                          return (
+                            <td
+                              key={skill.id}
+                              className="p-1.5 text-center border-l border-slate-100 dark:border-slate-800/60"
+                            >
+                              <button
+                                onClick={() => onSelectCell(engineer, skill)}
+                                title={
+                                  canEditThis
+                                    ? `${levelLabel} (${profMeta.label}) — Klik untuk evaluasi kompetensi (${isManager ? 'Manager' : 'Supervisor'})`
+                                    : `${levelLabel} (${profMeta.label}) — Lihat rincian keahlian ${skill.name}`
+                                }
+                                className={`w-full py-1.5 px-2 rounded-lg border text-xs transition-all flex items-center justify-between gap-1.5 relative ${badgeStyle} ${
+                                  canEditThis ? 'hover:scale-[1.03] cursor-pointer shadow-2xs' : 'cursor-pointer hover:opacity-85'
+                                }`}
+                              >
+                                <span className="font-mono font-bold tabular-nums text-[11px] shrink-0">L{level}</span>
+                                <span
+                                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[9.5px] font-bold tracking-tight leading-none whitespace-nowrap ${profMeta.badgeClass}`}
+                                >
+                                  {profMeta.icon}
+                                  <span>{profMeta.label}</span>
+                                </span>
+                                {hasPendingSelf && (
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-full bg-linear-to-r from-rose-500 to-amber-500 absolute -top-1 -right-1 ring-2 ring-white dark:ring-slate-900"
+                                    title="Pengajuan mandiri menunggu review"
+                                  />
+                                )}
+                              </button>
+                            </td>
+                          );
+                        });
+                      })
+                    )}
                   </tr>
                 );
               })}
