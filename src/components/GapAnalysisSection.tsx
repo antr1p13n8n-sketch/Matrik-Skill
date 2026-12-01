@@ -4,10 +4,8 @@ import {
   SkillDefinition,
   SkillCategory,
 } from '../types/skills';
-import {
-  SKILL_CATEGORIES,
-  INITIAL_BENCHMARK_TARGETS,
-} from '../data/initialData';
+import { SKILL_CATEGORIES } from '../data/initialData';
+import { getSkillTargetLevel } from '../data/competencyDetails';
 import { DOMAIN_COLOR_MAP } from '../utils/domainColors';
 import {
   BarChart3,
@@ -73,12 +71,9 @@ export const GapAnalysisSection: React.FC<GapAnalysisSectionProps> = ({
       let count = 0;
 
       filteredEngineers.forEach((eng) => {
-        const benchmark =
-          INITIAL_BENCHMARK_TARGETS[eng.targetBenchmark] ||
-          INITIAL_BENCHMARK_TARGETS.senior_mechanical;
         catSkills.forEach((s) => {
           sumActual += eng.skills[s.id] ?? 0;
-          sumTarget += benchmark[s.id] ?? 3;
+          sumTarget += getSkillTargetLevel(s, eng.targetBenchmark);
           count++;
         });
       });
@@ -110,11 +105,8 @@ export const GapAnalysisSection: React.FC<GapAnalysisSectionProps> = ({
         }[] = [];
 
         filteredEngineers.forEach((eng) => {
-          const benchmark =
-            INITIAL_BENCHMARK_TARGETS[eng.targetBenchmark] ||
-            INITIAL_BENCHMARK_TARGETS.senior_mechanical;
           const actual = eng.skills[skill.id] ?? 0;
-          const target = benchmark[skill.id] ?? 3;
+          const target = getSkillTargetLevel(skill, eng.targetBenchmark);
           sumActual += actual;
           sumTarget += target;
           if (actual < target) {
@@ -162,12 +154,9 @@ export const GapAnalysisSection: React.FC<GapAnalysisSectionProps> = ({
     let criticalDeficits = 0;
 
     filteredEngineers.forEach((eng) => {
-      const benchmark =
-        INITIAL_BENCHMARK_TARGETS[eng.targetBenchmark] ||
-        INITIAL_BENCHMARK_TARGETS.senior_mechanical;
       filteredSkills.forEach((s) => {
         const act = eng.skills[s.id] ?? 0;
-        const tgt = benchmark[s.id] ?? 3;
+        const tgt = getSkillTargetLevel(s, eng.targetBenchmark);
         totalActual += act;
         totalTarget += tgt;
         totalPoints++;

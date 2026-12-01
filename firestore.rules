@@ -52,7 +52,33 @@ service cloud.firestore {
       return data.keys().hasAll(['brandName']) &&
         data.brandName is string && data.brandName.size() > 0 && data.brandName.size() <= 100 &&
         (!('brandSub' in data) || (data.brandSub is string && data.brandSub.size() <= 200)) &&
-        (!('customLogo' in data) || (data.customLogo is string && data.customLogo.size() <= 500000));
+        (!('customLogo' in data) || (data.customLogo is string && data.customLogo.size() <= 500000)) &&
+        (!('skillsInitialized' in data) || data.skillsInitialized is bool);
+    }
+
+    function isValidSkill(data) {
+      return data.keys().hasAll(['id', 'name', 'nameId', 'category', 'description', 'targetByRole', 'certifications']) &&
+        data.keys().hasOnly(['id', 'name', 'nameId', 'category', 'description', 'detailedExplanation', 'levelCriteria', 'deliverables', 'isCustom', 'unitOrStandard', 'targetByRole', 'certifications', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 160 &&
+        data.nameId is string && data.nameId.size() > 0 && data.nameId.size() <= 180 &&
+        data.category in ['cad_design', 'structural_fea', 'thermal_cfd', 'materials_mfg', 'mechatronics', 'quality_reliability', 'standards_compliance'] &&
+        data.description is string && data.description.size() > 0 && data.description.size() <= 1000 &&
+        (!('detailedExplanation' in data) || (data.detailedExplanation is string && data.detailedExplanation.size() <= 5000)) &&
+        (!('levelCriteria' in data) || data.levelCriteria is map) &&
+        (!('deliverables' in data) || (data.deliverables is list && data.deliverables.size() <= 20 && (data.deliverables.size() == 0 || data.deliverables[0] is string))) &&
+        (!('isCustom' in data) || data.isCustom is bool) &&
+        (!('unitOrStandard' in data) || (data.unitOrStandard is string && data.unitOrStandard.size() <= 150)) &&
+        data.targetByRole is map &&
+        data.targetByRole.keys().hasAll(['junior', 'mid', 'senior', 'lead']) &&
+        data.targetByRole.keys().hasOnly(['junior', 'mid', 'senior', 'lead']) &&
+        data.targetByRole.junior is number && data.targetByRole.junior >= 1 && data.targetByRole.junior <= 5 &&
+        data.targetByRole.mid is number && data.targetByRole.mid >= 1 && data.targetByRole.mid <= 5 &&
+        data.targetByRole.senior is number && data.targetByRole.senior >= 1 && data.targetByRole.senior <= 5 &&
+        data.targetByRole.lead is number && data.targetByRole.lead >= 1 && data.targetByRole.lead <= 5 &&
+        data.certifications is list && data.certifications.size() <= 20 &&
+        (data.certifications.size() == 0 || data.certifications[0] is string) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
     }
 
     // Collection: Engineers
@@ -75,6 +101,14 @@ service cloud.firestore {
       allow get, list: if true;
       allow create, update: if isValidId(configId) && isValidAppConfig(incoming());
       allow delete: if false;
+    }
+
+    // Collection: Skills Catalog
+    match /skills/{skillId} {
+      allow get, list: if true;
+      allow create: if isValidId(skillId) && isValidSkill(incoming()) && incoming().id == skillId;
+      allow update: if isValidId(skillId) && isValidSkill(incoming()) && incoming().id == existing().id;
+      allow delete: if isValidId(skillId);
     }
   }
 }

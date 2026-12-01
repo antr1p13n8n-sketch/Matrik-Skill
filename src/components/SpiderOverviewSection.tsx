@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AuditRecord, Engineer, SkillDefinition, SkillCategory } from '../types/skills';
-import { SKILL_CATEGORIES, INITIAL_BENCHMARK_TARGETS } from '../data/initialData';
+import { SKILL_CATEGORIES } from '../data/initialData';
+import { getSkillTargetLevel } from '../data/competencyDetails';
 import { DOMAIN_COLOR_MAP } from '../utils/domainColors';
 import { RadarChart, RadarDataPoint } from './RadarChart';
 import { SkillProgressionLineChart } from './SkillProgressionLineChart';
@@ -64,10 +65,9 @@ export const SpiderOverviewSection: React.FC<SpiderOverviewSectionProps> = ({
     });
     teamCategoryAverages[cat.id] = Number((teamSum / (engineers.length * catSkills.length)).toFixed(2));
 
-    const benchmark = INITIAL_BENCHMARK_TARGETS[currentEngineer.targetBenchmark] || INITIAL_BENCHMARK_TARGETS.senior_mechanical;
     let targetSum = 0;
     catSkills.forEach((s) => {
-      targetSum += benchmark[s.id] ?? 3;
+      targetSum += getSkillTargetLevel(s, currentEngineer.targetBenchmark);
     });
     targetCategoryScores[cat.id] = Number((targetSum / catSkills.length).toFixed(2));
 
@@ -109,16 +109,15 @@ export const SpiderOverviewSection: React.FC<SpiderOverviewSectionProps> = ({
   const totalSkills = skills.length;
   let masteredCount = 0;
   let gapsCount = 0;
-  const benchmark = INITIAL_BENCHMARK_TARGETS[currentEngineer.targetBenchmark] || INITIAL_BENCHMARK_TARGETS.senior_mechanical;
 
   skills.forEach((s) => {
     const val = currentEngineer.skills[s.id] ?? 0;
-    const tgt = benchmark[s.id] ?? 3;
+    const tgt = getSkillTargetLevel(s, currentEngineer.targetBenchmark);
     if (val >= tgt) masteredCount++;
     else gapsCount++;
   });
 
-  const coveragePct = Math.round((masteredCount / totalSkills) * 100);
+  const coveragePct = totalSkills > 0 ? Math.round((masteredCount / totalSkills) * 100) : 0;
 
   return (
     <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-5">

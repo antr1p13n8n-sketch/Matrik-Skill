@@ -1,5 +1,6 @@
 import { Engineer, SkillDefinition, DevelopmentReport, SkillCategory } from '../types/skills';
-import { SKILL_CATEGORIES, SKILL_DEFINITIONS, INITIAL_BENCHMARK_TARGETS } from '../data/initialData';
+import { SKILL_CATEGORIES, SKILL_DEFINITIONS } from '../data/initialData';
+import { getSkillTargetLevel } from '../data/competencyDetails';
 
 export function generateAutomatedReport(
   engineer: Engineer,
@@ -7,8 +8,6 @@ export function generateAutomatedReport(
   allSkills: SkillDefinition[] = SKILL_DEFINITIONS,
   customTargets?: Record<string, number>
 ): DevelopmentReport {
-  const benchmarkTargets = customTargets || INITIAL_BENCHMARK_TARGETS[engineer.targetBenchmark] || INITIAL_BENCHMARK_TARGETS.senior_mechanical;
-
   // 1. Calculate domain category scores
   const categoryScores: Record<SkillCategory, { totalActual: number; totalTarget: number; count: number }> = {
     cad_design: { totalActual: 0, totalTarget: 0, count: 0 },
@@ -29,7 +28,7 @@ export function generateAutomatedReport(
 
   allSkills.forEach((skill) => {
     const actual = engineer.skills[skill.id] ?? 0;
-    const target = benchmarkTargets[skill.id] ?? 3;
+    const target = getSkillTargetLevel(skill, engineer.targetBenchmark, customTargets);
 
     if (categoryScores[skill.category]) {
       categoryScores[skill.category].totalActual += actual;

@@ -9,7 +9,7 @@ import {
 } from '../types/skills';
 import { SKILL_CATEGORIES } from '../data/initialData';
 import { DOMAIN_COLOR_MAP, getAvatarGradient } from '../utils/domainColors';
-import { Search, AlertTriangle, Download, CheckCircle2, UserPlus, Edit3, Award, Crown, Zap, TrendingUp, CircleDot, Minus, ChevronDown, ChevronRight, Wrench, Cpu, ShieldCheck, ChevronsUpDown } from 'lucide-react';
+import { Search, AlertTriangle, Download, CheckCircle2, UserPlus, Edit3, Award, Crown, Zap, TrendingUp, CircleDot, Minus, ChevronDown, ChevronRight, Wrench, Cpu, ShieldCheck, ChevronsUpDown, BookOpen } from 'lucide-react';
 
 type SkillGroupId = 'core_mechanical' | 'software_simulation' | 'regulatory';
 
@@ -65,20 +65,24 @@ interface MatrixGridProps {
   engineers: Engineer[];
   skills: SkillDefinition[];
   currentUser: CurrentUser;
+  isManagerUnlocked?: boolean;
   onSelectCell: (engineer: Engineer, skill: SkillDefinition) => void;
   onOpenReport: (engineer: Engineer) => void;
   onAddStaff?: () => void;
   onEditStaff?: (engineer: Engineer) => void;
+  onManageCompetencies?: () => void;
 }
 
 export const MatrixGrid: React.FC<MatrixGridProps> = ({
   engineers,
   skills,
   currentUser,
+  isManagerUnlocked = false,
   onSelectCell,
   onOpenReport,
   onAddStaff,
   onEditStaff,
+  onManageCompetencies,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<SkillCategory | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -304,6 +308,18 @@ export const MatrixGrid: React.FC<MatrixGridProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          {currentUser.roleType === 'manager' && isManagerUnlocked && onManageCompetencies && (
+            <button
+              type="button"
+              onClick={onManageCompetencies}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-linear-to-r from-amber-500/15 to-orange-500/15 hover:from-amber-500/25 hover:to-orange-500/25 text-amber-800 dark:text-amber-300 border border-amber-400/60 dark:border-amber-700/70 text-xs font-semibold transition-all whitespace-nowrap shadow-2xs cursor-pointer"
+              title="Penjelasan detail kompetensi serta tambah/hapus kompetensi (Khusus Manager)"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+              <span>Penjelasan &amp; Kelola Kompetensi</span>
+            </button>
+          )}
+
           {currentUser.roleType === 'manager' && onAddStaff && (
             <button
               onClick={onAddStaff}

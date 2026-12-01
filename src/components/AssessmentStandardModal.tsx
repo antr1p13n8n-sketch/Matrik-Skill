@@ -15,21 +15,44 @@ import {
   CheckCircle2, 
   HelpCircle,
   Calculator,
-  ChevronRight
+  ChevronRight,
+  ListChecks,
+  Lock
 } from 'lucide-react';
-import { SKILL_LEVEL_LABELS, SkillLevel } from '../types/skills';
+import { SKILL_LEVEL_LABELS, SkillLevel, SkillDefinition, Engineer } from '../types/skills';
+import { CompetencyCatalogPanel } from './CompetencyCatalogPanel';
+
+export type AssessmentModalTab = 'catalog' | 'pillars' | 'rubric' | 'sop' | 'calculator';
 
 interface AssessmentStandardModalProps {
   isOpen: boolean;
   onClose: () => void;
+  isManagerAuthorized: boolean;
+  skills: SkillDefinition[];
+  engineers: Engineer[];
+  initialTab?: AssessmentModalTab;
+  onAddSkill: (newSkill: SkillDefinition) => void;
+  onDeleteSkill: (skillId: string) => void;
 }
 
 export const AssessmentStandardModal: React.FC<AssessmentStandardModalProps> = ({
   isOpen,
   onClose,
+  isManagerAuthorized,
+  skills,
+  engineers,
+  initialTab = 'catalog',
+  onAddSkill,
+  onDeleteSkill,
 }) => {
-  const [activeTab, setActiveTab] = useState<'rubric' | 'pillars' | 'sop' | 'calculator'>('pillars');
+  const [activeTab, setActiveTab] = useState<AssessmentModalTab>(initialTab);
   const [copied, setCopied] = useState(false);
+
+  React.useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
 
   // Interactive Scoring Simulation State
   const [calcScores, setCalcScores] = useState({
@@ -49,6 +72,33 @@ export const AssessmentStandardModal: React.FC<AssessmentStandardModalProps> = (
   });
 
   if (!isOpen) return null;
+
+  if (!isManagerAuthorized) {
+    return (
+      <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="relative w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-6 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+            <Lock className="w-6 h-6" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              Akses Terbatas — Khusus Manager
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              Penjelasan detail seluruh kompetensi, rubrik teknis, serta pengelolaan tambah/hapus kompetensi bersifat rahasia manajerial dan hanya dapat dibuka oleh Manager.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const totalWeightedScore = Number((
     (calcScores.theory * weights.theory +
@@ -106,7 +156,7 @@ Tahap 4: Sistem menerbitkan laporan otomatis IDP (Individual Development Plan) 3
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 print:p-0">
-      <div className="relative w-full max-w-5xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden print:border-none print:shadow-none flex flex-col max-h-[90vh]">
+      <div className="relative w-full max-w-6xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden print:border-none print:shadow-none flex flex-col max-h-[92vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-850 shrink-0">
           <div className="flex items-center gap-3">
@@ -116,14 +166,14 @@ Tahap 4: Sistem menerbitkan laporan otomatis IDP (Individual Development Plan) 3
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Standar & Panduan Penilaian Keahlian Teknis
+                  Katalog Kompetensi Detail &amp; Standar Penilaian Teknis
                 </h3>
                 <span className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-[10px] font-bold">
                   Khusus Manager
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Rubrik penetapan kompetensi insinyur mesin berstandar ISO 9001:2015 Clause 7.2 & AS9100D.
+                Penjelasan lengkap seluruh kompetensi, kelola tambah/hapus kriteria matriks, serta rubrik ISO 9001:2015 Clause 7.2 &amp; AS9100D.
               </p>
             </div>
           </div>
@@ -153,10 +203,21 @@ Tahap 4: Sistem menerbitkan laporan otomatis IDP (Individual Development Plan) 3
         </div>
 
         {/* Navigation Tabs */}
-        <div className="px-6 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center gap-6 text-xs font-semibold shrink-0 no-print">
+        <div className="px-6 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center gap-6 overflow-x-auto text-xs font-semibold shrink-0 no-print">
+          <button
+            onClick={() => setActiveTab('catalog')}
+            className={`py-3 border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              activeTab === 'catalog'
+                ? 'border-cyan-600 text-cyan-600 dark:text-cyan-400'
+                : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            <ListChecks className="w-4 h-4" />
+            <span>Penjelasan &amp; Kelola Kompetensi ({skills.length})</span>
+          </button>
           <button
             onClick={() => setActiveTab('pillars')}
-            className={`py-3 border-b-2 flex items-center gap-1.5 transition-colors ${
+            className={`py-3 border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'pillars'
                 ? 'border-cyan-600 text-cyan-600 dark:text-cyan-400'
                 : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
@@ -167,7 +228,7 @@ Tahap 4: Sistem menerbitkan laporan otomatis IDP (Individual Development Plan) 3
           </button>
           <button
             onClick={() => setActiveTab('rubric')}
-            className={`py-3 border-b-2 flex items-center gap-1.5 transition-colors ${
+            className={`py-3 border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'rubric'
                 ? 'border-cyan-600 text-cyan-600 dark:text-cyan-400'
                 : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
@@ -178,7 +239,7 @@ Tahap 4: Sistem menerbitkan laporan otomatis IDP (Individual Development Plan) 3
           </button>
           <button
             onClick={() => setActiveTab('sop')}
-            className={`py-3 border-b-2 flex items-center gap-1.5 transition-colors ${
+            className={`py-3 border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'sop'
                 ? 'border-cyan-600 text-cyan-600 dark:text-cyan-400'
                 : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
@@ -189,7 +250,7 @@ Tahap 4: Sistem menerbitkan laporan otomatis IDP (Individual Development Plan) 3
           </button>
           <button
             onClick={() => setActiveTab('calculator')}
-            className={`py-3 border-b-2 flex items-center gap-1.5 transition-colors ${
+            className={`py-3 border-b-2 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'calculator'
                 ? 'border-cyan-600 text-cyan-600 dark:text-cyan-400'
                 : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
@@ -202,6 +263,17 @@ Tahap 4: Sistem menerbitkan laporan otomatis IDP (Individual Development Plan) 3
 
         {/* Content Body */}
         <div className="p-6 overflow-y-auto space-y-6 flex-1 text-slate-800 dark:text-slate-200 text-xs">
+          {/* TAB 0: KATALOG PENJELASAN DETAIL & KELOLA KOMPETENSI (KHUSUS MANAGER) */}
+          {activeTab === 'catalog' && (
+            <CompetencyCatalogPanel
+              skills={skills}
+              engineers={engineers}
+              isManagerAuthorized={isManagerAuthorized}
+              onAddSkill={onAddSkill}
+              onDeleteSkill={onDeleteSkill}
+            />
+          )}
+
           {/* TAB 1: 5 PILAR PENILAIAN */}
           {activeTab === 'pillars' && (
             <div className="space-y-6">

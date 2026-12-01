@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CurrentUser, UserRoleType } from '../types/skills';
 import { INITIAL_USERS } from '../data/initialData';
-import { ShieldCheck, UserCheck, Eye, ChevronDown, Check, BookOpen, Lock, Unlock, Flame, Database } from 'lucide-react';
+import { ShieldCheck, UserCheck, Eye, ChevronDown, Check, BookOpen, Lock, Unlock, Flame, Database, ListChecks } from 'lucide-react';
 
 interface AccessControlBarProps {
   currentUser: CurrentUser;
@@ -10,6 +10,7 @@ interface AccessControlBarProps {
   onOpenApprovals: () => void;
   onOpenAuditLogs: () => void;
   onOpenAssessmentStandard: () => void;
+  onOpenCompetencyCatalog?: () => void;
   onLockRole: () => void;
   isManagerUnlocked: boolean;
   isSupervisorUnlocked: boolean;
@@ -24,6 +25,7 @@ export const AccessControlBar: React.FC<AccessControlBarProps> = ({
   onOpenApprovals,
   onOpenAuditLogs,
   onOpenAssessmentStandard,
+  onOpenCompetencyCatalog,
   onLockRole,
   isManagerUnlocked,
   isSupervisorUnlocked,
@@ -215,6 +217,18 @@ export const AccessControlBar: React.FC<AccessControlBarProps> = ({
               </button>
             )}
 
+            {/* KATALOG PENJELASAN & KELOLA KOMPETENSI (KHUSUS MANAGER) */}
+            {currentUser.roleType === 'manager' && isManagerUnlocked && onOpenCompetencyCatalog && (
+              <button
+                onClick={onOpenCompetencyCatalog}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-linear-to-r from-cyan-50 to-indigo-50 dark:from-cyan-950/60 dark:to-indigo-950/50 border border-cyan-300/90 dark:border-cyan-700 text-cyan-800 dark:text-cyan-200 hover:brightness-95 transition-all shadow-2xs text-xs font-semibold cursor-pointer"
+                title="Buka Penjelasan Detail Seluruh Kompetensi & Tambah/Hapus Kompetensi (Khusus Manager)"
+              >
+                <ListChecks className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                <span>Penjelasan &amp; Kelola Kompetensi</span>
+              </button>
+            )}
+
             {/* STANDAR PENILAIAN TEKNIS (KHUSUS MANAGER) */}
             <button
               onClick={onOpenAssessmentStandard}
@@ -223,7 +237,7 @@ export const AccessControlBar: React.FC<AccessControlBarProps> = ({
                   ? 'bg-linear-to-r from-amber-500/15 to-orange-500/15 text-amber-800 dark:text-amber-300 border border-amber-400/50 hover:from-amber-500/25 hover:to-orange-500/25'
                   : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-amber-300'
               }`}
-              title={currentUser.roleType === 'manager' ? 'Buka Panduan & Standar Penilaian Teknis' : 'Hanya Manager yang dapat mengakses (Memerlukan Sandi Manager)'}
+              title={currentUser.roleType === 'manager' ? 'Buka Panduan, Penjelasan Kompetensi & Standar Penilaian Teknis' : 'Hanya Manager yang dapat mengakses (Memerlukan Sandi Manager)'}
             >
               <BookOpen className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               <span>Standar Penilaian Teknis</span>

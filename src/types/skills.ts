@@ -22,6 +22,10 @@ export interface SkillDefinition {
   nameId: string;
   category: SkillCategory;
   description: string;
+  detailedExplanation?: string;
+  levelCriteria?: Partial<Record<1 | 2 | 3 | 4 | 5, string>>;
+  deliverables?: string[];
+  isCustom?: boolean;
   unitOrStandard?: string;
   targetByRole: {
     junior: number;

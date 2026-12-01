@@ -14,7 +14,7 @@ import {
   Unsubscribe 
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { Engineer, AuditRecord } from '../types/skills';
+import { Engineer, AuditRecord, SkillDefinition } from '../types/skills';
 
 // Initialize Firebase App
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
@@ -148,7 +148,7 @@ export function subscribeToAuditLogs(
 }
 
 export function subscribeToConfig(
-  onData: (config: { brandName?: string; brandSub?: string; customLogo?: string }) => void,
+  onData: (config: { brandName?: string; brandSub?: string; customLogo?: string; skillsInitialized?: boolean }) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
   const docRef = doc(db, 'config', 'general');
@@ -156,12 +156,36 @@ export function subscribeToConfig(
     docRef,
     (snapshot) => {
       if (snapshot.exists()) {
-        onData(snapshot.data() as { brandName?: string; brandSub?: string; customLogo?: string });
+        onData(snapshot.data() as { brandName?: string; brandSub?: string; customLogo?: string; skillsInitialized?: boolean });
       }
     },
     (error) => {
       try {
         handleFirestoreError(error, OperationType.GET, 'config/general');
+      } catch (e) {
+        if (onError && e instanceof Error) onError(e);
+      }
+    }
+  );
+}
+
+export function subscribeToSkills(
+  onData: (skills: SkillDefinition[], hasAnyDoc: boolean) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const colRef = collection(db, 'skills');
+  return onSnapshot(
+    colRef,
+    (snapshot) => {
+      const list: SkillDefinition[] = [];
+      snapshot.forEach((d) => {
+        list.push(d.data() as SkillDefinition);
+      });
+      onData(list, !snapshot.empty);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, 'skills');
       } catch (e) {
         if (onError && e instanceof Error) onError(e);
       }
@@ -268,7 +292,7 @@ export async function saveAuditLogToFirestore(record: AuditRecord): Promise<void
 }
 
 // Save App Config
-export async function saveConfigToFirestore(config: { brandName: string; brandSub?: string; customLogo?: string }): Promise<void> {
+export async function saveConfigToFirestore(config: { brandName: string; brandSub?: string; customLogo?: string; skillsInitialized?: boolean }): Promise<void> {
   const path = 'config/general';
   try {
     const docRef = doc(db, 'config', 'general');
@@ -278,6 +302,83 @@ export async function saveConfigToFirestore(config: { brandName: string; brandSu
     }, { merge: true });
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+// Save or Update Skill Definition
+export async function saveSkillToFirestore(skill: SkillDefinition): Promise<void> {
+  const path = `skills/${skill.id}`;
+  try {
+    const docRef = doc(db, 'skills', skill.id);
+    const payload: Record<string, unknown> = {
+      id: String(skill.id).slice(0, 128),
+      name: String(skill.name || 'Competency').slice(0, 160),
+      nameId: String(skill.nameId || skill.name || 'Kompetensi').slice(0, 180),
+      category: skill.category,
+      description: String(skill.description || skill.nameId || skill.name).slice(0, 1000),
+      unitOrStandard: String(skill.unitOrStandard || '').slice(0, 150),
+      targetByRole: {
+        junior: Math.min(5, Math.max(1, Number(skill.targetByRole?.junior) || 2)),
+        mid: Math.min(5, Math.max(1, Number(skill.targetByRole?.mid) || 3)),
+        senior: Math.min(5, Math.max(1, Number(skill.targetByRole?.senior) || 4)),
+        lead: Math.min(5, Math.max(1, Number(skill.targetByRole?.lead) || 5)),
+      },
+      certifications: (skill.certifications || []).slice(0, 20).map((c) => String(c).slice(0, 200)).filter(Boolean),
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (skill.detailedExplanation) {
+      payload.detailedExplanation = String(skill.detailedExplanation).slice(0, 5000);
+    }
+    if (skill.levelCriteria && Object.keys(skill.levelCriteria).length > 0) {
+      payload.levelCriteria = skill.levelCriteria;
+    }
+    if (skill.deliverables && skill.deliverables.length > 0) {
+      payload.deliverables = skill.deliverables.slice(0, 20).map((d) => String(d).slice(0, 300)).filter(Boolean);
+    }
+    if (typeof skill.isCustom === 'boolean') {
+      payload.isCustom = skill.isCustom;
+    }
+
+    await setDoc(docRef, payload, { merge: true });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+// Delete Skill Definition
+export async function deleteSkillFromFirestore(skillId: string): Promise<void> {
+  const path = `skills/${skillId}`;
+  try {
+    const docRef = doc(db, 'skills', skillId);
+    await deleteDoc(docRef);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// Seed initial skills once if /skills is empty and skillsInitialized is not set
+export async function ensureSkillsSeededInFirestore(skillsToSeed: SkillDefinition[]): Promise<void> {
+  try {
+    const configRef = doc(db, 'config', 'general');
+    const configSnap = await getDocFromServer(configRef).catch(() => null);
+    const configData = configSnap?.exists() ? configSnap.data() : null;
+    if (configData?.skillsInitialized === true) return;
+
+    const skillsSnap = await getDocs(collection(db, 'skills'));
+    if (skillsSnap.empty) {
+      for (const s of skillsToSeed) {
+        await saveSkillToFirestore(s);
+      }
+    }
+
+    await setDoc(configRef, {
+      brandName: configData?.brandName || 'MechMatrix',
+      skillsInitialized: true,
+      updatedAt: new Date().toISOString(),
+    }, { merge: true });
+  } catch (err) {
+    console.warn('Skills seeding to Firestore skipped:', err);
   }
 }
 

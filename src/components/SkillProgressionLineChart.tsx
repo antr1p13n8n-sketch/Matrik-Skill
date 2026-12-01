@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useId } from 'react';
 import { AuditRecord, Engineer, SkillCategory, SkillDefinition } from '../types/skills';
-import { INITIAL_BENCHMARK_TARGETS, SKILL_CATEGORIES } from '../data/initialData';
+import { SKILL_CATEGORIES } from '../data/initialData';
+import { getSkillTargetLevel } from '../data/competencyDetails';
 import { DOMAIN_COLOR_MAP } from '../utils/domainColors';
 import { Activity, ArrowDownRight, ArrowUpRight, Clock, History } from 'lucide-react';
 
@@ -55,10 +56,6 @@ export const SkillProgressionLineChart: React.FC<SkillProgressionLineChartProps>
     return map;
   }, [skills]);
 
-  const benchmark =
-    INITIAL_BENCHMARK_TARGETS[engineer.targetBenchmark] ||
-    INITIAL_BENCHMARK_TARGETS.senior_mechanical;
-
   // Target line score for selected scope
   const targetScore = useMemo(() => {
     const scopedSkills =
@@ -66,9 +63,9 @@ export const SkillProgressionLineChart: React.FC<SkillProgressionLineChartProps>
         ? skills
         : skills.filter((s) => s.category === selectedScope);
     if (scopedSkills.length === 0) return 3;
-    const sum = scopedSkills.reduce((acc, s) => acc + (benchmark[s.id] ?? 3), 0);
+    const sum = scopedSkills.reduce((acc, s) => acc + getSkillTargetLevel(s, engineer.targetBenchmark), 0);
     return Number((sum / scopedSkills.length).toFixed(2));
-  }, [skills, benchmark, selectedScope]);
+  }, [skills, engineer.targetBenchmark, selectedScope]);
 
   // Filter audit logs relevant to this engineer's tracked technical skills
   const engineerSkillLogs = useMemo(() => {

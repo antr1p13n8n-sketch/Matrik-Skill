@@ -153,6 +153,10 @@
           "description": "Custom logo image data URL or image link",
           "maxLength": 500000
         },
+        "skillsInitialized": {
+          "type": "boolean",
+          "description": "Whether default engineering competencies have been seeded to Firestore"
+        },
         "updatedAt": {
           "type": "string",
           "description": "ISO timestamp of last brand update"
@@ -160,6 +164,81 @@
       },
       "required": [
         "brandName"
+      ]
+    },
+    "Skill": {
+      "title": "Skill",
+      "description": "Engineering competency definition including technical explanations, role targets, deliverables, and certifications",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the competency",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "Global/English competency title",
+          "maxLength": 160
+        },
+        "nameId": {
+          "type": "string",
+          "description": "Indonesian competency title",
+          "maxLength": 180
+        },
+        "category": {
+          "type": "string",
+          "description": "Skill domain category ID",
+          "maxLength": 64
+        },
+        "description": {
+          "type": "string",
+          "description": "Short summary description",
+          "maxLength": 1000
+        },
+        "detailedExplanation": {
+          "type": "string",
+          "description": "Comprehensive technical explanation and engineering scope",
+          "maxLength": 5000
+        },
+        "levelCriteria": {
+          "type": "object",
+          "description": "Observable criteria per level L1 through L5"
+        },
+        "deliverables": {
+          "type": "array",
+          "description": "Verification artifacts and deliverables required for audit"
+        },
+        "isCustom": {
+          "type": "boolean",
+          "description": "True if created dynamically by the Engineering Manager"
+        },
+        "unitOrStandard": {
+          "type": "string",
+          "description": "Applicable engineering standard, tool, or code",
+          "maxLength": 150
+        },
+        "targetByRole": {
+          "type": "object",
+          "description": "Expected competency level (1-5) for junior, mid, senior, and lead roles"
+        },
+        "certifications": {
+          "type": "array",
+          "description": "Recognized professional certifications for this competency"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of last update"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "nameId",
+        "category",
+        "description",
+        "targetByRole",
+        "certifications"
       ]
     }
   },
@@ -175,6 +254,10 @@
     "/config/{configId}": {
       "schema": "AppConfig",
       "description": "System branding and organization logo settings"
+    },
+    "/skills/{skillId}": {
+      "schema": "Skill",
+      "description": "Dynamic catalog of technical engineering competencies"
     }
   }
 }

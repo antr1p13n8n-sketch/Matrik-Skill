@@ -36,7 +36,7 @@ import { AuditTrailModal } from './components/AuditTrailModal';
 import { GasExportModal } from './components/GasExportModal';
 import { StaffModal } from './components/StaffModal';
 import { PasswordAuthModal } from './components/PasswordAuthModal';
-import { AssessmentStandardModal } from './components/AssessmentStandardModal';
+import { AssessmentStandardModal, AssessmentModalTab } from './components/AssessmentStandardModal';
 import { LogoCustomizerModal } from './components/LogoCustomizerModal';
 import { FirebaseConfigModal } from './components/FirebaseConfigModal';
 import { SqlDatabaseModal } from './components/SqlDatabaseModal';
@@ -51,10 +51,14 @@ import {
   subscribeToEngineers, 
   subscribeToAuditLogs, 
   subscribeToConfig,
+  subscribeToSkills,
   saveEngineerToFirestore,
   deleteEngineerFromFirestore,
   saveAuditLogToFirestore,
   saveConfigToFirestore,
+  saveSkillToFirestore,
+  deleteSkillFromFirestore,
+  ensureSkillsSeededInFirestore,
   seedInitialFirestoreData,
   testConnection
 } from './services/firebase';
@@ -180,8 +184,52 @@ export default function App() {
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
   const [authActionDesc, setAuthActionDesc] = useState<string>('');
 
-  // Assessment Standard Modal State (Manager Only)
+  // Dynamic Skills Catalog state with localStorage & Firestore persistence
+  const [deletedSkillIds, setDeletedSkillIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('mechmatrix_deleted_skill_ids');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch { /* ignore */ }
+    return [];
+  });
+  const deletedSkillIdsRef = useRef<string[]>(deletedSkillIds);
+  deletedSkillIdsRef.current = deletedSkillIds;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('mechmatrix_deleted_skill_ids', JSON.stringify(deletedSkillIds));
+    } catch { /* ignore */ }
+  }, [deletedSkillIds]);
+
+  const [skills, setSkills] = useState<SkillDefinition[]>(() => {
+    try {
+      const saved = localStorage.getItem('mechmatrix_skills');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
+    } catch { /* ignore */ }
+    return SKILL_DEFINITIONS;
+  });
+  const skillsRef = useRef<SkillDefinition[]>(skills);
+  skillsRef.current = skills;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('mechmatrix_skills', JSON.stringify(skills));
+    } catch (err) {
+      console.warn('Gagal menyimpan katalog kompetensi ke localStorage:', err);
+    }
+  }, [skills]);
+
+  // Assessment Standard & Competency Catalog Modal State (Manager Only)
   const [isAssessmentStandardOpen, setIsAssessmentStandardOpen] = useState(false);
+  const [assessmentModalTab, setAssessmentModalTab] = useState<AssessmentModalTab>('catalog');
 
   // Logo & Brand Customization State
   const [customLogoUrl, setCustomLogoUrl] = useState<string>(() => {
@@ -202,6 +250,8 @@ export default function App() {
 
   // Vercel Deployment Modal State
   const [isVercelModalOpen, setIsVercelModalOpen] = useState(false);
+
+  const skillsInitializedRef = useRef<boolean>(false);
 
   // Real-time synchronization with Google Firebase Firestore
   useEffect(() => {
@@ -239,12 +289,32 @@ export default function App() {
       if (cfg.brandName) setBrandName(cfg.brandName);
       if (cfg.brandSub) setBrandSub(cfg.brandSub);
       if (cfg.customLogo !== undefined) setCustomLogoUrl(cfg.customLogo);
+      if (cfg.skillsInitialized) skillsInitializedRef.current = true;
     });
+
+    const unsubSkills = subscribeToSkills(
+      (cloudSkills, hasAnyDoc) => {
+        if (hasAnyDoc && cloudSkills.length > 0) {
+          const deletedSet = new Set(deletedSkillIdsRef.current);
+          const filtered = cloudSkills.filter((s) => !deletedSet.has(s.id));
+          if (filtered.length > 0) {
+            skillsRef.current = filtered;
+            setSkills(filtered);
+          }
+        } else if (!hasAnyDoc && !skillsInitializedRef.current) {
+          ensureSkillsSeededInFirestore(skillsRef.current).catch(() => {});
+        }
+      },
+      (err) => {
+        console.warn('Sinkronisasi koleksi /skills Firestore dilewati (menggunakan penyimpanan lokal):', err.message);
+      }
+    );
 
     return () => {
       unsubEng();
       unsubAudit();
       unsubConfig();
+      unsubSkills();
     };
   }, []);
 
@@ -327,22 +397,121 @@ export default function App() {
   const handleLockRole = () => {
     setIsManagerUnlocked(false);
     setIsSupervisorUnlocked(false);
+    setIsAssessmentStandardOpen(false);
     sessionStorage.removeItem('mech_manager_unlocked');
     sessionStorage.removeItem('mech_supervisor_unlocked');
     const viewerUser = INITIAL_USERS.find((u) => u.roleType === 'viewer') || INITIAL_USERS[INITIAL_USERS.length - 1];
     setCurrentUser(viewerUser);
   };
 
-  const handleOpenAssessmentStandard = () => {
+  const handleOpenAssessmentStandard = (tab: AssessmentModalTab = 'pillars') => {
     if (currentUser.roleType === 'manager' && isManagerUnlocked) {
+      setAssessmentModalTab(tab);
       setIsAssessmentStandardOpen(true);
     } else {
       setAuthTargetRole('manager');
       setPendingUserSwitch(null);
-      setPendingAction(() => () => setIsAssessmentStandardOpen(true));
-      setAuthActionDesc('Standar dan panduan penilaian teknis bersifat rahasia manajerial. Masukkan kata sandi manager.');
+      setPendingAction(() => () => {
+        setAssessmentModalTab(tab);
+        setIsAssessmentStandardOpen(true);
+      });
+      setAuthActionDesc('Standar penilaian dan penjelasan detail kompetensi bersifat rahasia manajerial. Masukkan kata sandi manager.');
       setIsPasswordModalOpen(true);
     }
+  };
+
+  const handleOpenCompetencyCatalog = () => {
+    handleOpenAssessmentStandard('catalog');
+  };
+
+  // Manager-only: Add & Delete Competency Handlers
+  const handleAddSkill = (newSkill: SkillDefinition) => {
+    if (currentUser.roleType !== 'manager' || !isManagerUnlocked) return;
+    const nextSkills = [...skillsRef.current, newSkill];
+    skillsRef.current = nextSkills;
+    setSkills(nextSkills);
+
+    if (deletedSkillIdsRef.current.includes(newSkill.id)) {
+      const nextDeleted = deletedSkillIdsRef.current.filter((id) => id !== newSkill.id);
+      deletedSkillIdsRef.current = nextDeleted;
+      setDeletedSkillIds(nextDeleted);
+    }
+
+    const audit: AuditRecord = {
+      id: `aud_${Date.now()}`,
+      timestamp: new Date().toISOString().replace('T', ' ').substring(0, 16),
+      engineerId: 'system_catalog',
+      engineerName: 'Katalog Kompetensi',
+      skillId: newSkill.id,
+      skillName: newSkill.nameId || newSkill.name,
+      previousLevel: 0,
+      newLevel: newSkill.targetByRole.senior as SkillLevel,
+      updatedBy: `${currentUser.name} (Manager)`,
+      reason: `Menambahkan kompetensi baru "${newSkill.nameId || newSkill.name}" pada kategori ${newSkill.category}`,
+    };
+    setAuditLogs((prev) => [audit, ...prev]);
+
+    saveSkillToFirestore(newSkill).catch((err) => console.warn('Firestore skill save skipped:', err));
+    saveAuditLogToFirestore(audit).catch((err) => console.warn('Firestore audit sync skipped:', err));
+  };
+
+  const handleDeleteSkill = (skillId: string) => {
+    if (currentUser.roleType !== 'manager' || !isManagerUnlocked) return;
+    if (skillsRef.current.length <= 1) return;
+
+    const targetSkill = skillsRef.current.find((s) => s.id === skillId);
+    const nextSkills = skillsRef.current.filter((s) => s.id !== skillId);
+    skillsRef.current = nextSkills;
+    setSkills(nextSkills);
+
+    if (!deletedSkillIdsRef.current.includes(skillId)) {
+      const nextDeleted = [...deletedSkillIdsRef.current, skillId];
+      deletedSkillIdsRef.current = nextDeleted;
+      setDeletedSkillIds(nextDeleted);
+    }
+
+    // Remove deleted skill entries from engineers to keep scores clean
+    const updatedEngineers = engineersRef.current.map((eng) => {
+      const hasScore = Object.prototype.hasOwnProperty.call(eng.skills || {}, skillId);
+      const hasSelf = Boolean(eng.selfAssessments && eng.selfAssessments[skillId]);
+      if (!hasScore && !hasSelf) return eng;
+      const nextEngSkills = { ...(eng.skills || {}) };
+      delete nextEngSkills[skillId];
+      const nextSelf = { ...(eng.selfAssessments || {}) };
+      delete nextSelf[skillId];
+      const cleanEng: Engineer = {
+        ...eng,
+        skills: nextEngSkills,
+        selfAssessments: nextSelf,
+      };
+      saveEngineerToFirestore(cleanEng).catch((err) => console.warn('Firestore engineer cleanup skipped:', err));
+      return cleanEng;
+    });
+    engineersRef.current = updatedEngineers;
+    setEngineers(updatedEngineers);
+
+    if (selectedCellTarget?.skill.id === skillId) {
+      setIsEditModalOpen(false);
+      setIsSelfAssessmentOpen(false);
+      setSelectedCellTarget(null);
+    }
+
+    const audit: AuditRecord = {
+      id: `aud_${Date.now()}`,
+      timestamp: new Date().toISOString().replace('T', ' ').substring(0, 16),
+      engineerId: 'system_catalog',
+      engineerName: 'Katalog Kompetensi',
+      skillId,
+      skillName: targetSkill?.nameId || targetSkill?.name || skillId,
+      previousLevel: (targetSkill?.targetByRole.senior ?? 3) as SkillLevel,
+      newLevel: 0,
+      updatedBy: `${currentUser.name} (Manager)`,
+      reason: `Menghapus kompetensi "${targetSkill?.nameId || targetSkill?.name || skillId}" dari matriks aktif`,
+    };
+    setAuditLogs((prev) => [audit, ...prev]);
+
+    deleteSkillFromFirestore(skillId).catch((err) => console.warn('Firestore skill delete skipped:', err));
+    saveAuditLogToFirestore(audit).catch((err) => console.warn('Firestore audit sync skipped:', err));
   };
 
   // Audit records with persistence
@@ -420,22 +589,22 @@ export default function App() {
       handledDeepLinkIdRef.current = idpParam;
       setActiveTab('gap_analysis');
       setSelectedEngineerId(targetEng.id);
-      const generated = generateAutomatedReport(targetEng, engineers, SKILL_DEFINITIONS);
+      const generated = generateAutomatedReport(targetEng, engineers, skills);
       setActiveReport(generated);
       setReportTargetEngineer(targetEng);
       setIsReportOpen(true);
     }
-  }, [engineers]);
+  }, [engineers, skills]);
 
-  // Keep open IDP report synced if engineers data updates from Firestore
+  // Keep open IDP report synced if engineers or skills data updates
   useEffect(() => {
     if (!isReportOpen || !reportTargetEngineer) return;
     const fresh = engineers.find((e) => e.id === reportTargetEngineer.id);
-    if (fresh && fresh !== reportTargetEngineer) {
+    if (fresh) {
       setReportTargetEngineer(fresh);
-      setActiveReport(generateAutomatedReport(fresh, engineers, SKILL_DEFINITIONS));
+      setActiveReport(generateAutomatedReport(fresh, engineers, skills));
     }
-  }, [engineers, isReportOpen, reportTargetEngineer]);
+  }, [engineers, skills, isReportOpen, reportTargetEngineer]);
 
   // Staff Management Handlers with password verification
   const handleOpenAddStaff = () => {
@@ -613,7 +782,7 @@ export default function App() {
     return Object.entries(eng.selfAssessments)
       .filter(([_, data]) => data.status === 'pending')
       .map(([skillId, data]) => {
-        const skill = SKILL_DEFINITIONS.find((s) => s.id === skillId);
+        const skill = skills.find((s) => s.id === skillId);
         return {
           engineerId: eng.id,
           engineerName: eng.name,
@@ -641,7 +810,7 @@ export default function App() {
   // Open automated report for any engineer
   const handleOpenReport = (engineer?: Engineer) => {
     if (!engineer) return;
-    const generated = generateAutomatedReport(engineer, engineers, SKILL_DEFINITIONS);
+    const generated = generateAutomatedReport(engineer, engineers, skills);
     setActiveReport(generated);
     setReportTargetEngineer(engineer);
     setIsReportOpen(true);
@@ -695,7 +864,7 @@ export default function App() {
     engineersRef.current = nextList;
     setEngineers(nextList);
 
-    const skill = SKILL_DEFINITIONS.find((s) => s.id === skillId);
+    const skill = skills.find((s) => s.id === skillId);
 
     // Record audit trail
     const newRecord: AuditRecord = {
@@ -789,7 +958,7 @@ export default function App() {
     engineersRef.current = nextList;
     setEngineers(nextList);
 
-    const skill = SKILL_DEFINITIONS.find((s) => s.id === skillId);
+    const skill = skills.find((s) => s.id === skillId);
 
     // Record audit
     const newRecord: AuditRecord = {
@@ -886,12 +1055,13 @@ export default function App() {
   let totalScoreSum = 0;
   let totalDataPoints = 0;
   engineers.forEach((eng) => {
-    SKILL_DEFINITIONS.forEach((s) => {
+    skills.forEach((s) => {
       totalScoreSum += eng.skills[s.id] ?? 0;
       totalDataPoints += 1;
     });
   });
   const divisionAvgScore = totalDataPoints > 0 ? (totalScoreSum / totalDataPoints).toFixed(2) : '0.00';
+  const activeDomainCount = new Set(skills.map((s) => s.category)).size;
 
   return (
     <div className="min-h-screen bg-prism-mesh relative text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors duration-200 print:min-h-0 print:bg-white">
@@ -904,7 +1074,8 @@ export default function App() {
         pendingApprovalsCount={pendingApprovalsList.length + pendingProfileChanges.length}
         onOpenApprovals={() => setIsApprovalsOpen(true)}
         onOpenAuditLogs={() => setIsAuditTrailOpen(true)}
-        onOpenAssessmentStandard={handleOpenAssessmentStandard}
+        onOpenAssessmentStandard={() => handleOpenAssessmentStandard('pillars')}
+        onOpenCompetencyCatalog={handleOpenCompetencyCatalog}
         onLockRole={handleLockRole}
         isManagerUnlocked={isManagerUnlocked}
         isSupervisorUnlocked={isSupervisorUnlocked}
@@ -1138,9 +1309,9 @@ export default function App() {
               </span>
             </div>
             <div className="text-2xl font-extrabold font-mono text-amber-600 dark:text-amber-400 tabular-nums mt-2">
-              7 <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Kategori Utama</span>
+              {activeDomainCount} <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Kategori Utama</span>
             </div>
-            <div className="text-[11px] text-amber-700 dark:text-amber-400 font-medium mt-1">{SKILL_DEFINITIONS.length} Kriteria Terpantau</div>
+            <div className="text-[11px] text-amber-700 dark:text-amber-400 font-medium mt-1">{skills.length} Kriteria Terpantau</div>
           </div>
 
           <div className="p-4 rounded-2xl border border-emerald-200/80 dark:border-emerald-800/60 bg-linear-to-br from-white via-emerald-50/60 to-teal-50/80 dark:from-slate-900 dark:via-emerald-950/25 dark:to-teal-950/25 shadow-2xs">
@@ -1174,12 +1345,14 @@ export default function App() {
 
             <MatrixGrid
               engineers={engineers}
-              skills={SKILL_DEFINITIONS}
+              skills={skills}
               currentUser={currentUser}
+              isManagerUnlocked={isManagerUnlocked}
               onSelectCell={handleSelectCell}
               onOpenReport={handleOpenReport}
               onAddStaff={handleOpenAddStaff}
               onEditStaff={handleOpenEditStaff}
+              onManageCompetencies={handleOpenCompetencyCatalog}
             />
 
             {/* Embedded Spider Chart preview below matrix */}
@@ -1189,7 +1362,7 @@ export default function App() {
               </h3>
               <SpiderOverviewSection
                 engineers={engineers}
-                skills={SKILL_DEFINITIONS}
+                skills={skills}
                 auditLogs={auditLogs}
                 selectedEngineerId={selectedEngineerId}
                 onSelectEngineerId={setSelectedEngineerId}
@@ -1217,7 +1390,7 @@ export default function App() {
 
             <SpiderOverviewSection
               engineers={engineers}
-              skills={SKILL_DEFINITIONS}
+              skills={skills}
               auditLogs={auditLogs}
               selectedEngineerId={selectedEngineerId}
               onSelectEngineerId={setSelectedEngineerId}
@@ -1231,7 +1404,7 @@ export default function App() {
         {activeTab === 'analisis_gap' && (
           <GapAnalysisSection
             engineers={engineers}
-            skills={SKILL_DEFINITIONS}
+            skills={skills}
             onOpenReport={handleOpenReport}
           />
         )}
@@ -1240,7 +1413,7 @@ export default function App() {
         {activeTab === 'smart_dispatch' && (
           <SmartDispatchSection
             engineers={engineers}
-            skills={SKILL_DEFINITIONS}
+            skills={skills}
             onOpenReport={handleOpenReport}
           />
         )}
@@ -1293,7 +1466,7 @@ export default function App() {
             ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4">
               {engineers.map((eng) => {
-                const rep = generateAutomatedReport(eng, engineers, SKILL_DEFINITIONS);
+                const rep = generateAutomatedReport(eng, engineers, skills);
                 const idpDirectUrl = getEngineerIdpUrl(eng.id);
 
                 return (
@@ -1517,6 +1690,7 @@ export default function App() {
         isOpen={isStaffModalOpen}
         onClose={() => setIsStaffModalOpen(false)}
         staffToEdit={staffToEdit}
+        skills={skills}
         canDelete={currentUser.roleType === 'manager'}
         requiresApproval={currentUser.roleType === 'supervisor'}
         onSaveStaff={handleSaveStaff}
@@ -1538,6 +1712,12 @@ export default function App() {
       <AssessmentStandardModal
         isOpen={isAssessmentStandardOpen}
         onClose={() => setIsAssessmentStandardOpen(false)}
+        isManagerAuthorized={currentUser.roleType === 'manager' && isManagerUnlocked}
+        skills={skills}
+        engineers={engineers}
+        initialTab={assessmentModalTab}
+        onAddSkill={handleAddSkill}
+        onDeleteSkill={handleDeleteSkill}
       />
 
       <LogoCustomizerModal

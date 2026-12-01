@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Engineer, RoleBenchmark, SkillLevel, CertificateAttachment } from '../types/skills';
+import { Engineer, RoleBenchmark, SkillLevel, CertificateAttachment, SkillDefinition } from '../types/skills';
 import { SKILL_DEFINITIONS } from '../data/initialData';
 import { 
   X, 
@@ -31,6 +31,7 @@ interface StaffModalProps {
   isOpen: boolean;
   onClose: () => void;
   staffToEdit?: Engineer | null;
+  skills?: SkillDefinition[];
   canDelete?: boolean;
   requiresApproval?: boolean;
   onSaveStaff: (engineerData: Partial<Engineer> & { id?: string }) => void;
@@ -41,6 +42,7 @@ export const StaffModal: React.FC<StaffModalProps> = ({
   isOpen,
   onClose,
   staffToEdit,
+  skills = SKILL_DEFINITIONS,
   canDelete = true,
   requiresApproval = false,
   onSaveStaff,
@@ -69,6 +71,7 @@ export const StaffModal: React.FC<StaffModalProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
   const [certStatus, setCertStatus] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
   const [previewCert, setPreviewCert] = useState<CertificateAttachment | null>(null);
+  const [confirmingDeleteStaff, setConfirmingDeleteStaff] = useState(false);
 
   const photoFileInputRef = useRef<HTMLInputElement>(null);
   const certFileInputRef = useRef<HTMLInputElement>(null);
@@ -105,6 +108,7 @@ export const StaffModal: React.FC<StaffModalProps> = ({
     setFormError(null);
     setCertStatus(null);
     setPreviewCert(null);
+    setConfirmingDeleteStaff(false);
   }, [staffToEdit, isOpen]);
 
   if (!isOpen) return null;
@@ -369,7 +373,7 @@ export const StaffModal: React.FC<StaffModalProps> = ({
     const initialSkills: Record<string, SkillLevel> = staffToEdit?.skills ? { ...staffToEdit.skills } : {};
     if (!isEditMode) {
       const presetLevel: SkillLevel = initialSkillPreset === 'novice' ? 1 : initialSkillPreset === 'developing' ? 2 : 3;
-      SKILL_DEFINITIONS.forEach((skill) => {
+      skills.forEach((skill) => {
         initialSkills[skill.id] = presetLevel;
       });
     }
@@ -391,13 +395,11 @@ export const StaffModal: React.FC<StaffModalProps> = ({
     onClose();
   };
 
-  const handleDelete = () => {
+  const handleConfirmDelete = () => {
     if (!staffToEdit || !onDeleteStaff) return;
-    const confirmDelete = window.confirm(`Apakah Anda yakin ingin menghapus data personil ${staffToEdit.name}?`);
-    if (confirmDelete) {
-      onDeleteStaff(staffToEdit.id);
-      onClose();
-    }
+    onDeleteStaff(staffToEdit.id);
+    setConfirmingDeleteStaff(false);
+    onClose();
   };
 
   const departmentList = [
@@ -886,16 +888,38 @@ export const StaffModal: React.FC<StaffModalProps> = ({
           )}
 
           {/* MODAL FOOTER */}
-          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
             {isEditMode && canDelete && onDeleteStaff ? (
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="px-3 py-1.5 text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors flex items-center gap-1.5 font-medium"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Hapus Personil</span>
-              </button>
+              confirmingDeleteStaff ? (
+                <div className="flex items-center gap-2 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 px-2.5 py-1 rounded-lg">
+                  <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                    Hapus {staffToEdit?.name}?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleConfirmDelete}
+                    className="px-2 py-0.5 rounded bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    Ya, Hapus
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingDeleteStaff(false)}
+                    className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmingDeleteStaff(true)}
+                  className="px-3 py-1.5 text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors flex items-center gap-1.5 font-medium cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Hapus Personil</span>
+                </button>
+              )
             ) : <div />}
 
             <div className="flex items-center gap-2">
